@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { TpsFrameBudget } from "./tps-frame-budget";
+import { tpsCpuStyle } from "./tps-cpu-style";
 import { AudioManager } from "./audio";
 import { EffectsManager } from "./effects";
 import { fighterDnaForName, type FighterDna } from "./fighter-dna";
@@ -285,7 +286,7 @@ export class TpsFightGame {
     this.p2Dna = fighterDnaForName(this.p2.definition.name);
     this.scene.add(this.p1.visual.root, this.p2.visual.root);
     this.enemyPersona = this.p2.definition.archetype === "SPEED" ? "SKIRMISHER" : "BRAWLER";
-    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47);
+    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47, this.p2Dna.id);
 
     this.effects.onShake = (amount) => {
       if (!this.settings.get().cameraShake) return;
@@ -1359,6 +1360,7 @@ export class TpsFightGame {
     rootData.tpsCpuDirectorTelegraphTicks = this.enemyDirectorTelegraphTicks;
     rootData.tpsCpuDirectorMove = moveId;
     rootData.tpsCpuPersona = this.enemyPersona;
+    rootData.tpsCpuStyle = tpsCpuStyle(this.p2Dna.id).label;
     rootData.tpsCpuAdaptation = this.enemyAdaptation;
   }
 
@@ -2210,7 +2212,7 @@ export class TpsFightGame {
     this.enemyTactic = "ORBIT";
     this.enemyTacticTicks = 0;
     this.enemyOrbitSign = 1;
-    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47);
+    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47, this.p2Dna.id);
     this.enemyLastStrikeReadMode = "UNSEEN";
     this.enemyFeintCandidateSerial = 0;
     this.enemyFeintPending = false;

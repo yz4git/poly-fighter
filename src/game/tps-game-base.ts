@@ -379,9 +379,12 @@ export class TpsFightGame {
         this.raf = window.requestAnimationFrame(this.loop);
         return;
       }
-      // Returning from a suspended tab must not run a burst of combat ticks.
-      const elapsed = frameMs > 250 ? 0 : Math.min(0.2, Math.max(0, frameMs / 1000));
-      if (frameMs > 250) this.clock.reset();
+      // Visibility/resume already discard suspension time. A visible slow
+      // GPU frame is not suspension: dropping every >250ms interval stalls
+      // gameplay entirely on software rendering or overloaded devices.
+      // Cap the supplied time to the same eight-step budget as FixedStepClock
+      // so sustained overload cannot build an unbounded catch-up queue.
+      const elapsed = Math.min(8 * FIXED_STEP, Math.max(0, frameMs / 1000));
       this.clock.advance(elapsed, () => this.step());
       this.renderTime += elapsed;
       this.effects.update(elapsed);

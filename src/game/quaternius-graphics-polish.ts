@@ -178,8 +178,6 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
   const accent = heroMaterial(definition.colors.accent, 0.22, 0.34);
   const metal = heroMaterial(new THREE.Color(0xe8eef4).lerp(new THREE.Color(definition.colors.primary), 0.18), 0.44, 0.28);
   const dark = heroMaterial(definition.colors.secondary, 0.10, 0.46);
-  const clothLight = clothMaterial(new THREE.Color(0xf2f3f1).lerp(new THREE.Color(definition.colors.primary), 0.08), 0.58);
-  const clothPrimary = clothMaterial(new THREE.Color(definition.colors.primary), 0.55);
   const clothDark = clothMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x20242d), 0.18), 0.67);
   const specs: FollowerSpec[] = [
     {
@@ -201,7 +199,7 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
     {
       name: "ubc-kairo-fringe-left",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.024, 0.060, 0.022, -0.005),
+      geometry: sculptedHairLock(0.024, 0.060, 0.022, -0.005).rotateZ(Math.PI),
       material: hair,
       offset: [-0.024, 0.068, 0.050],
       rotation: [-0.12, 0.04, -0.20],
@@ -209,65 +207,10 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
     {
       name: "ubc-kairo-fringe-right",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.022, 0.057, 0.022, 0.004),
+      geometry: sculptedHairLock(0.022, 0.057, 0.022, 0.004).rotateZ(Math.PI),
       material: hair,
       offset: [0.023, 0.069, 0.049],
       rotation: [-0.12, -0.04, 0.18],
-    },
-    {
-      name: "ubc-kairo-torso-core",
-      boneNames: ["spine_03", "spine_02", "spine_01"],
-      geometry: sculptedHairLock(0.118, 0.118, 0.024, 0),
-      material: dark,
-      offset: [0, -0.014, 0.064],
-      rotation: [0, 0, Math.PI],
-    },
-    {
-      name: "ubc-kairo-forge-chest-left",
-      boneNames: ["spine_03", "spine_02", "spine_01"],
-      geometry: sculptedHairLock(0.058, 0.092, 0.024, -0.010),
-      material: primary,
-      offset: [-0.034, -0.012, 0.077],
-      rotation: [-0.04, 0, -0.14],
-    },
-    {
-      name: "ubc-kairo-forge-chest-right",
-      boneNames: ["spine_03", "spine_02", "spine_01"],
-      geometry: sculptedHairLock(0.055, 0.086, 0.023, 0.009),
-      material: accent,
-      offset: [0.032, -0.016, 0.077],
-      rotation: [-0.04, 0, 0.13],
-    },
-    {
-      name: "ubc-kairo-outfit-jacket-left",
-      boneNames: ["spine_03"],
-      geometry: panelGeometry(0.086, 0.145, 0.014, 0.84, 1.0),
-      material: clothLight,
-      offset: [-0.052, -0.018, 0.055],
-      rotation: [-0.035, -0.04, -0.045],
-    },
-    {
-      name: "ubc-kairo-outfit-jacket-right",
-      boneNames: ["spine_03"],
-      geometry: panelGeometry(0.086, 0.145, 0.014, 0.84, 1.0),
-      material: clothLight,
-      offset: [0.052, -0.018, 0.055],
-      rotation: [-0.035, 0.04, 0.045],
-    },
-    {
-      name: "ubc-kairo-outfit-abdomen",
-      boneNames: ["spine_02", "spine_01"],
-      geometry: panelGeometry(0.128, 0.120, 0.014, 1.0, 0.82),
-      material: clothPrimary,
-      offset: [0, -0.047, 0.052],
-    },
-    {
-      name: "ubc-kairo-outfit-back-jacket",
-      boneNames: ["spine_03"],
-      geometry: panelGeometry(0.150, 0.132, 0.012, 0.88, 1.0),
-      material: clothDark,
-      offset: [0, -0.020, -0.052],
-      rotation: [0, Math.PI, 0],
     },
     {
       name: "ubc-kairo-outfit-belt",
@@ -309,36 +252,6 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
       material: dark,
       offset: [0, -0.012, 0.030],
       rotation: [-0.05, -0.02, 0.03],
-    },
-    {
-      name: "ubc-kairo-outfit-left-trouser",
-      boneNames: ["thigh_l"],
-      geometry: panelGeometry(0.086, 0.205, 0.016, 1.0, 0.82),
-      material: clothDark,
-      offset: [0, -0.110, 0.034],
-    },
-    {
-      name: "ubc-kairo-outfit-right-trouser",
-      boneNames: ["thigh_r"],
-      geometry: panelGeometry(0.086, 0.205, 0.016, 1.0, 0.82),
-      material: clothDark,
-      offset: [0, -0.110, 0.034],
-    },
-    {
-      name: "ubc-kairo-outfit-left-trouser-stripe",
-      boneNames: ["thigh_l"],
-      geometry: panelGeometry(0.026, 0.188, 0.012, 0.9, 1.0),
-      material: clothPrimary,
-      offset: [-0.040, -0.108, 0.027],
-      rotation: [0, -0.20, -0.02],
-    },
-    {
-      name: "ubc-kairo-outfit-right-trouser-stripe",
-      boneNames: ["thigh_r"],
-      geometry: panelGeometry(0.026, 0.188, 0.012, 0.9, 1.0),
-      material: clothPrimary,
-      offset: [0.040, -0.108, 0.027],
-      rotation: [0, 0.20, 0.02],
     },
     {
       name: "ubc-kairo-left-shin-guard",
@@ -401,7 +314,6 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
   const hair = heroMaterial(definition.colors.hair, 0.025, 0.30);
   const primary = heroMaterial(definition.colors.primary, 0.16, 0.39);
   const accent = heroMaterial(definition.colors.accent, 0.20, 0.36);
-  const metal = heroMaterial(new THREE.Color(0xeaf3ff).lerp(new THREE.Color(definition.colors.primary), 0.14), 0.40, 0.30);
   const clothLight = clothMaterial(new THREE.Color(0xf2f7fb).lerp(new THREE.Color(definition.colors.primary), 0.11), 0.59);
   const clothPrimary = clothMaterial(new THREE.Color(definition.colors.primary), 0.55);
   const clothDark = clothMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x1c2430), 0.20), 0.68);
@@ -417,7 +329,7 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-sera-fringe",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.030, 0.068, 0.024, 0.005),
+      geometry: sculptedHairLock(0.030, 0.068, 0.024, 0.005).rotateZ(Math.PI),
       material: hair,
       offset: [-0.006, 0.071, 0.050],
       rotation: [-0.13, 0.02, -0.10],
@@ -425,7 +337,7 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-sera-ponytail-upper",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.030, 0.120, 0.026, 0.004),
+      geometry: sculptedHairLock(0.030, 0.120, 0.026, 0.004).rotateZ(Math.PI),
       material: hair,
       offset: [0.003, 0.044, -0.086],
       rotation: [0.62, 0.02, 0.02],
@@ -433,49 +345,10 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-sera-ponytail-lower",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.025, 0.130, 0.022, -0.003),
+      geometry: sculptedHairLock(0.025, 0.130, 0.022, -0.003).rotateZ(Math.PI),
       material: hair,
       offset: [0.006, -0.012, -0.124],
       rotation: [0.76, -0.04, -0.04],
-    },
-    {
-      name: "ubc-sera-prism-collar",
-      boneNames: ["spine_03", "spine_02", "spine_01"],
-      geometry: sculptedHairLock(0.116, 0.052, 0.026, 0),
-      material: metal,
-      offset: [0, 0.032, 0.054],
-      rotation: [Math.PI * 0.5, 0, 0],
-    },
-    {
-      name: "ubc-sera-outfit-jacket-left",
-      boneNames: ["spine_03"],
-      geometry: panelGeometry(0.072, 0.112, 0.013, 0.78, 1.0),
-      material: clothLight,
-      offset: [-0.044, -0.012, 0.054],
-      rotation: [-0.03, -0.03, -0.05],
-    },
-    {
-      name: "ubc-sera-outfit-jacket-right",
-      boneNames: ["spine_03"],
-      geometry: panelGeometry(0.072, 0.112, 0.013, 0.78, 1.0),
-      material: clothLight,
-      offset: [0.044, -0.012, 0.054],
-      rotation: [-0.03, 0.03, 0.05],
-    },
-    {
-      name: "ubc-sera-outfit-bodysuit",
-      boneNames: ["spine_02", "spine_01"],
-      geometry: panelGeometry(0.112, 0.145, 0.013, 0.92, 0.76),
-      material: clothDark,
-      offset: [0, -0.047, 0.049],
-    },
-    {
-      name: "ubc-sera-outfit-back",
-      boneNames: ["spine_02", "spine_03"],
-      geometry: panelGeometry(0.124, 0.130, 0.012, 0.88, 1.0),
-      material: clothDark,
-      offset: [0, -0.030, -0.047],
-      rotation: [0, Math.PI, 0],
     },
     {
       name: "ubc-sera-outfit-waist",
@@ -515,36 +388,6 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
       material: clothDark,
       offset: [0, -0.011, 0.027],
       rotation: [-0.04, -0.02, 0.025],
-    },
-    {
-      name: "ubc-sera-outfit-left-legging",
-      boneNames: ["thigh_l"],
-      geometry: panelGeometry(0.075, 0.205, 0.015, 1.0, 0.78),
-      material: clothDark,
-      offset: [0, -0.110, 0.032],
-    },
-    {
-      name: "ubc-sera-outfit-right-legging",
-      boneNames: ["thigh_r"],
-      geometry: panelGeometry(0.075, 0.205, 0.015, 1.0, 0.78),
-      material: clothDark,
-      offset: [0, -0.110, 0.032],
-    },
-    {
-      name: "ubc-sera-outfit-left-leg-stripe",
-      boneNames: ["thigh_l"],
-      geometry: panelGeometry(0.021, 0.185, 0.010, 0.92, 1.0),
-      material: clothPrimary,
-      offset: [-0.034, -0.108, 0.026],
-      rotation: [0, -0.18, -0.01],
-    },
-    {
-      name: "ubc-sera-outfit-right-leg-stripe",
-      boneNames: ["thigh_r"],
-      geometry: panelGeometry(0.021, 0.185, 0.010, 0.92, 1.0),
-      material: clothPrimary,
-      offset: [0.034, -0.108, 0.026],
-      rotation: [0, 0.18, 0.01],
     },
     {
       name: "ubc-sera-left-shin-guard",

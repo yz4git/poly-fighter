@@ -110,6 +110,7 @@ type QuaterniusRuntime = {
   poseHistory: Map<string, InertialPoseSample>;
   plantedFeet: { l: THREE.Vector3 | null; r: THREE.Vector3 | null };
   finalTime: number;
+  pendingPoseDelta: number;
 };
 
 const CONTINUOUS_WALK_CLIP = "CM_Move_BLEND";
@@ -967,7 +968,7 @@ export function installQuaterniusModelSkin(visual: FighterVisual, definition: Fi
       lastYaw: null, turnRate: 0, lastState: "", lastStateTicks: 0,
       stateDuration: 1, clock: 0, landingEnd: 0,
       transitionAge: 1, transitionDuration: .05, transitionAdaptivePending: false, handoffMode: "GENERAL", transitionPose: new Map(), poseHistory: new Map(),
-      plantedFeet: { l: null, r: null }, finalTime: -1,
+      plantedFeet: { l: null, r: null }, finalTime: -1, pendingPoseDelta: 0,
       bodyType: resources.bodyType,
       modelUrl: resources.modelUrl,
     };
@@ -1110,8 +1111,13 @@ export function updateQuaterniusModelSkin(fighter: FighterRuntime, timeSeconds: 
   // Contact locking runs on the final authored/blended walk pose, including
   // TPS. Record history only AFTER planting; otherwise walk->attack would
   // inertialize from a pose that the player never actually saw.
-  if (fighter.state === "WALK") finalizeQuaterniusModelPose(fighter, timeSeconds);
-  recordInertialPose(runtime.bones, runtime.poseHistory, motionDelta);
+  if (fighter.visual.root.userData.combatTps) {
+    // TPS final yaw and all host-level afterfeel must precede planting/history.
+    runtime.pendingPoseDelta = motionDelta;
+  } else {
+    if (fighter.state === "WALK") finalizeQuaterniusModelPose(fighter, timeSeconds);
+    recordInertialPose(runtime.bones, runtime.poseHistory, motionDelta);
+  }
 }
 
 /** Run after the final TPS yaw, never in the side-camera coordinate basis. */
@@ -1121,18 +1127,23 @@ export function finalizeQuaterniusModelPose(fighter: FighterRuntime, timeSeconds
   runtime.finalTime = timeSeconds;
   const walking = fighter.state === "WALK";
   if (!walking || fighter.hitStop > 0) {
-    if (!walking) { runtime.plantedFeet.l = null; runtime.plantedFeet.r = null; }
+    if (!walking) { runtime.plantedFeet.l = null; runtime.plantedFeet.r = null; fighter.visual.root.userData.combatMotionFootDrift = 0; }
+    if (fighter.visual.root.userData.combatTps) recordInertialPose(runtime.bones, runtime.poseHistory, runtime.pendingPoseDelta);
+    runtime.pendingPoseDelta = 0;
     return;
   }
   runtime.model.updateMatrixWorld(true);
   let maxDrift = 0;
+  let plantedCount = 0;
   for (const suffix of ["l", "r"] as const) {
     const cycle = combatFootCycle(runtime.gaitPhase + (suffix === "r" ? .5 : 0));
-    const foot = runtime.bones.get(`foot_${suffix}`)!;
-    const root = runtime.bones.get(`thigh_${suffix}`)!;
-    const knee = runtime.bones.get(`calf_${suffix}`)!;
+    const foot = runtime.bones.get(`foot_${suffix}`);
+    const root = runtime.bones.get(`thigh_${suffix}`);
+    const knee = runtime.bones.get(`calf_${suffix}`);
+    if (!foot || !root || !knee) { runtime.plantedFeet[suffix] = null; continue; }
     const current = foot.getWorldPosition(new THREE.Vector3());
     if (!cycle.planted || Math.abs(runtime.turnRate) > 2) { runtime.plantedFeet[suffix] = null; continue; }
+    plantedCount += 1;
     const anchor = runtime.plantedFeet[suffix];
     if (!anchor || anchor.distanceTo(current) > fighter.visual.root.scale.x * .08) {
       runtime.plantedFeet[suffix] = current; continue;
@@ -1146,7 +1157,43 @@ export function finalizeQuaterniusModelPose(fighter: FighterRuntime, timeSeconds
     maxDrift = Math.max(maxDrift, foot.getWorldPosition(new THREE.Vector3()).distanceTo(anchor));
   }
   fighter.visual.root.userData.combatMotionFootDrift = maxDrift;
+  fighter.visual.root.userData.combatMotionPlantedCount = plantedCount;
   runtime.model.updateMatrixWorld(true);
+  if (fighter.visual.root.userData.combatTps) recordInertialPose(runtime.bones, runtime.poseHistory, runtime.pendingPoseDelta);
+  runtime.pendingPoseDelta = 0;
+}
+
+export function resetQuaterniusMotionState(fighter: FighterRuntime, timeSeconds: number): void {
+  const runtime = runtimes.get(fighter.visual.root);
+  if (!runtime) return;
+  runtime.mixer.stopAllAction();
+  runtime.currentAction = null;
+  runtime.currentClip = "";
+  runtime.activeWalkDirections.clear();
+  runtime.walkHeading = null;
+  runtime.lastTime = timeSeconds;
+  runtime.lastPosition = null;
+  runtime.lastYaw = null;
+  runtime.turnRate = 0;
+  runtime.motionX = 0;
+  runtime.motionZ = 1;
+  runtime.gaitPhase = 0;
+  runtime.lastState = "";
+  runtime.lastStateTicks = 0;
+  runtime.lastMoveTick = -1;
+  runtime.lastReactionSerial = -1;
+  runtime.stateDuration = 1;
+  runtime.clock = 0;
+  runtime.landingEnd = 0;
+  runtime.transitionPose.clear();
+  runtime.poseHistory.clear();
+  runtime.transitionAge = 1;
+  runtime.transitionAdaptivePending = false;
+  runtime.plantedFeet.l = runtime.plantedFeet.r = null;
+  runtime.finalTime = -1;
+  runtime.pendingPoseDelta = 0;
+  fighter.visual.root.userData.combatMotionFootDrift = 0;
+  fighter.visual.root.userData.combatMotionPlantedCount = 0;
 }
 
 export function updateQuaterniusModelPreview(visual: FighterVisual, timeSeconds: number): void {

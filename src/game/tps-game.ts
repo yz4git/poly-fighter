@@ -906,7 +906,7 @@ prototype.updateCamera = function updateCamera(delta: number): void {
   const game = extended(this as unknown as TpsFightGame);
   const director = hype(game);
   director.choreography(game.p1, game.p2, game.camera, delta);
-  const motionEnabled = game.settings.get().cameraShake && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const motionEnabled = game.cameraMotionEnabled();
   director.update(game.camera, delta, motionEnabled);
   // Keep the iPhone shoulder view intimate without changing the audited orbit.
   // 49° is only a modest crop from the previous 52° compact-landscape lens,

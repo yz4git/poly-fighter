@@ -272,7 +272,17 @@ function cloneAndStyleModel(
   host.add(model);
   visual.root.add(host);
 
-  return { host, model, bones: nodeMap(model), ownedMaterials, sharedGeometries };
+  // Capture real rest transforms before any clip plays. Outfit and hair
+  // installation runs on a later timer, which may otherwise capture a guard
+  // or walking pose as its rest orientation and permanently skew attachments.
+  visual.root.updateWorldMatrix(true, true);
+  const bones = nodeMap(model);
+  const inverseRootRotation = visual.root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  for (const bone of bones.values()) {
+    bone.userData.quaterniusBindRootQuaternion = inverseRootRotation.clone()
+      .multiply(bone.getWorldQuaternion(new THREE.Quaternion())).normalize().toArray();
+  }
+  return { host, model, bones, ownedMaterials, sharedGeometries };
 }
 
 function setWorldQuaternion(object: THREE.Object3D, desiredWorld: THREE.Quaternion): void {

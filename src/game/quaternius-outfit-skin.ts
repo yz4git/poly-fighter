@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { scalpCoverage, profilePosition, profileNormal, type HeadBounds } from "./character-head-profile";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -246,6 +247,7 @@ function applyWeightedOutfitColors(
   let headMinY = Number.POSITIVE_INFINITY;
   let headMaxY = Number.NEGATIVE_INFINITY;
   let headMinX = Infinity, headMaxX = -Infinity;
+  let headMinZ = Infinity, headMaxZ = -Infinity;
   let torsoMinX = Infinity, torsoMaxX = -Infinity;
 
   for (let vertex = 0; vertex < position.count; vertex += 1) {
@@ -262,8 +264,9 @@ function applyWeightedOutfitColors(
     upperWeights[vertex] = upper;
     const x = position.getX(vertex), y = position.getY(vertex);
     if (torso >= .60) { torsoMinX = Math.min(torsoMinX, x); torsoMaxX = Math.max(torsoMaxX, x); }
-    if (weight >= .65) { headMinX = Math.min(headMinX, x); headMaxX = Math.max(headMaxX, x); }
-    if (weight < .35) continue;
+    if (weight < .65) continue;
+    headMinX = Math.min(headMinX, x); headMaxX = Math.max(headMaxX, x);
+    headMinZ = Math.min(headMinZ, position.getZ(vertex)); headMaxZ = Math.max(headMaxZ, position.getZ(vertex));
     headMinY = Math.min(headMinY, y);
     headMaxY = Math.max(headMaxY, y);
   }
@@ -273,6 +276,8 @@ function applyWeightedOutfitColors(
 
   const headCenterX = (headMinX + headMaxX) / 2;
   const headHalfWidth = (headMaxX - headMinX) / 2;
+  const headBounds: HeadBounds = { minY: headMinY, maxY: headMaxY, centerX: headCenterX, halfWidth: headHalfWidth, minZ: headMinZ, maxZ: headMaxZ };
+  const headDepth = headMaxZ - headMinZ;
   const torsoCenterX = (torsoMinX + torsoMaxX) / 2;
   const torsoHalfWidth = (torsoMaxX - torsoMinX) / 2;
   const garment = new THREE.Color(), outer = new THREE.Color(), inner = new THREE.Color();
@@ -308,12 +313,12 @@ function applyWeightedOutfitColors(
     const normalizedHeadHeight = headRange > 0
       ? THREE.MathUtils.clamp((position.getY(vertex) - headMinY) / headRange, 0, 1)
       : 0;
-    const scalpHair = quaterniusShouldTintScalp(
-      headWeights[vertex],
-      normalizedHeadHeight,
-      definition.archetype,
-    );
-    if (scalpHair) blended.copy(palette.hair);
+    const hairMix = headRange > 0 && headHalfWidth > 1e-5 && headDepth > 1e-5
+      ? scalpCoverage((position.getX(vertex) - headCenterX) / headHalfWidth,
+          normalizedHeadHeight, (position.getZ(vertex) - headMinZ) / headDepth,
+          headWeights[vertex], definition.archetype) : 0;
+    const scalpHair = hairMix >= .5;
+    if (hairMix > 0) blended.lerp(palette.hair, hairMix);
     else if (torsoHalfWidth > 1e-5 && skinWeightTotal < .35) {
       const mix = conformingTorsoMix((position.getX(vertex) - torsoCenterX) / torsoHalfWidth, torsoWeights[vertex], upperWeights[vertex]);
       const power = definition.archetype === "POWER";
@@ -338,15 +343,26 @@ function applyWeightedOutfitColors(
   // vertices on the side of the lower face, without touching the skeleton.
   if (headRange > 0 && headHalfWidth > 1e-5) {
     const sculpted = mesh.geometry.getAttribute("position");
+    const normals = mesh.geometry.getAttribute("normal");
+    const source = new THREE.Vector3(), normal = new THREE.Vector3();
+    const target = new THREE.Vector3(), adjustedNormal = new THREE.Vector3();
     let changed = 0;
     for (let vertex = 0; vertex < sculpted.count; vertex++) {
-      const x = sculpted.getX(vertex);
-      const h = THREE.MathUtils.clamp((sculpted.getY(vertex) - headMinY) / headRange, 0, 1);
-      const next = sculptHeadLateralX(x, headCenterX, headHalfWidth, h, headWeights[vertex], definition.archetype);
-      if (Math.abs(next - x) > 1e-7) { sculpted.setX(vertex, next); changed++; }
+      if (headWeights[vertex] <= .65) continue;
+      source.fromBufferAttribute(sculpted, vertex);
+      profilePosition(source, headBounds, headWeights[vertex], definition.archetype, sculptHeadLateralX, target);
+      if (source.distanceToSquared(target) <= 1e-14) continue;
+      if (normals) {
+        normal.fromBufferAttribute(normals, vertex);
+        profileNormal(source, normal, headBounds, headWeights[vertex], definition.archetype, sculptHeadLateralX, adjustedNormal);
+        normals.setXYZ(vertex, adjustedNormal.x, adjustedNormal.y, adjustedNormal.z);
+      }
+      sculpted.setXYZ(vertex, target.x, target.y, target.z);
+      changed++;
     }
     if (changed) {
       sculpted.needsUpdate = true;
+      if (normals) normals.needsUpdate = true;
       mesh.geometry.computeBoundingBox();
       mesh.geometry.computeBoundingSphere();
       mesh.userData.sculptedHeadVertexCount = changed;

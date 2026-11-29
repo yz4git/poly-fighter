@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { sculptedHairLock, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
+import { sculptedHairLock, sculptedHairCap, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -185,7 +185,7 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
     {
       name: "ubc-kairo-hair-cap",
       boneNames: ["Head", "head"],
-      geometry: new THREE.IcosahedronGeometry(0.082, 1),
+      geometry: sculptedHairCap(0.082, "SWEPT"),
       material: hair,
       offset: [0, 0.054, -0.008],
       scale: [0.78, 0.58, 0.80],
@@ -373,14 +373,14 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
     {
       name: "ubc-kairo-outfit-left-shoe",
       boneNames: ["foot_l"],
-      geometry: new THREE.BoxGeometry(0.075, 0.025, 0.118),
+      geometry: panelGeometry(0.075, 0.025, 0.118),
       material: clothDark,
       offset: [0, -0.012, 0.045],
     },
     {
       name: "ubc-kairo-outfit-right-shoe",
       boneNames: ["foot_r"],
-      geometry: new THREE.BoxGeometry(0.075, 0.025, 0.118),
+      geometry: panelGeometry(0.075, 0.025, 0.118),
       material: clothDark,
       offset: [0, -0.012, 0.045],
     },
@@ -409,7 +409,7 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-sera-hair-cap",
       boneNames: ["Head", "head"],
-      geometry: new THREE.IcosahedronGeometry(0.078, 1),
+      geometry: sculptedHairCap(0.078, "PARTED"),
       material: hair,
       offset: [0, 0.052, -0.008],
       scale: [0.76, 0.58, 0.80],

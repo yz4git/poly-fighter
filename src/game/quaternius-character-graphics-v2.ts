@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sculptedHairLock, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -13,68 +14,6 @@ interface V2FollowerSpec {
   rotation?: readonly [number, number, number];
   scale?: readonly [number, number, number];
   layer: "FACE" | "HAIR" | "TORSO" | "ARM" | "WAIST" | "LEG";
-}
-
-function bladeGeometry(width: number, height: number, depth: number, tipOffset = 0): THREE.BufferGeometry {
-  const halfWidth = width * 0.5;
-  const halfHeight = height * 0.5;
-  const halfDepth = depth * 0.5;
-  const positions = [
-    -halfWidth, -halfHeight, -halfDepth,
-    halfWidth, -halfHeight, -halfDepth,
-    tipOffset, halfHeight, -halfDepth * 0.38,
-    -halfWidth, -halfHeight, halfDepth,
-    halfWidth, -halfHeight, halfDepth,
-    tipOffset, halfHeight, halfDepth * 0.38,
-  ];
-  const indices = [
-    0, 1, 2,
-    3, 5, 4,
-    0, 3, 4, 0, 4, 1,
-    1, 4, 5, 1, 5, 2,
-    2, 5, 3, 2, 3, 0,
-  ];
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function panelGeometry(
-  width: number,
-  height: number,
-  depth: number,
-  topScale = 1,
-  bottomScale = 1,
-): THREE.BufferGeometry {
-  const top = width * topScale * 0.5;
-  const bottom = width * bottomScale * 0.5;
-  const halfHeight = height * 0.5;
-  const halfDepth = depth * 0.5;
-  const positions = [
-    -bottom, -halfHeight, -halfDepth,
-    bottom, -halfHeight, -halfDepth,
-    -top, halfHeight, -halfDepth,
-    top, halfHeight, -halfDepth,
-    -bottom, -halfHeight, halfDepth,
-    bottom, -halfHeight, halfDepth,
-    -top, halfHeight, halfDepth,
-    top, halfHeight, halfDepth,
-  ];
-  const indices = [
-    0, 2, 1, 1, 2, 3,
-    4, 5, 6, 5, 7, 6,
-    0, 4, 2, 4, 6, 2,
-    1, 3, 5, 5, 3, 7,
-    2, 6, 3, 3, 6, 7,
-    0, 1, 4, 1, 5, 4,
-  ];
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 function heroMaterial(
@@ -190,7 +129,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-left-side-lock",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.019, 0.082, 0.018, -0.004),
+      geometry: sculptedHairLock(0.019, 0.082, 0.018, -0.004),
       material: hair,
       offset: [-0.052, 0.038, 0.021],
       rotation: [0.10, 0.18, -0.24],
@@ -199,7 +138,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-right-side-lock",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.018, 0.078, 0.018, 0.004),
+      geometry: sculptedHairLock(0.018, 0.078, 0.018, 0.004),
       material: hair,
       offset: [0.052, 0.040, 0.021],
       rotation: [0.10, -0.18, 0.22],
@@ -208,7 +147,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-left-brow",
       boneNames: ["Head", "head"],
-      geometry: new THREE.BoxGeometry(0.031, 0.006, 0.010),
+      geometry: panelGeometry(0.031, 0.006, 0.010),
       material: dark,
       offset: [-0.020, 0.020, 0.069],
       rotation: [0.03, -0.04, -0.08],
@@ -217,7 +156,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-right-brow",
       boneNames: ["Head", "head"],
-      geometry: new THREE.BoxGeometry(0.031, 0.006, 0.010),
+      geometry: panelGeometry(0.031, 0.006, 0.010),
       material: dark,
       offset: [0.020, 0.020, 0.069],
       rotation: [0.03, 0.04, 0.08],
@@ -226,7 +165,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-left-cheek-plane",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.016, 0.031, 0.008, -0.003),
+      geometry: sculptedHairLock(0.016, 0.031, 0.003, -0.003),
       material: skin,
       offset: [-0.040, -0.006, 0.064],
       rotation: [-0.05, 0.21, -0.12],
@@ -235,7 +174,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-right-cheek-plane",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.016, 0.031, 0.008, 0.003),
+      geometry: sculptedHairLock(0.016, 0.031, 0.003, 0.003),
       material: skin,
       offset: [0.040, -0.006, 0.064],
       rotation: [-0.05, -0.21, 0.12],
@@ -244,7 +183,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-collar-left",
       boneNames: ["spine_03"],
-      geometry: bladeGeometry(0.066, 0.050, 0.020, -0.012),
+      geometry: sculptedHairLock(0.066, 0.050, 0.020, -0.012),
       material: dark,
       offset: [-0.042, 0.038, 0.067],
       rotation: [1.20, 0.03, -0.20],
@@ -253,7 +192,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-collar-right",
       boneNames: ["spine_03"],
-      geometry: bladeGeometry(0.066, 0.050, 0.020, 0.012),
+      geometry: sculptedHairLock(0.066, 0.050, 0.020, 0.012),
       material: dark,
       offset: [0.042, 0.038, 0.067],
       rotation: [1.20, -0.03, 0.20],
@@ -262,7 +201,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-chest-chevron",
       boneNames: ["spine_03", "spine_02"],
-      geometry: bladeGeometry(0.052, 0.070, 0.014, 0),
+      geometry: sculptedHairLock(0.052, 0.070, 0.014, 0),
       material: accent,
       offset: [0, -0.010, 0.087],
       rotation: [0, 0, Math.PI],
@@ -272,7 +211,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-left-shoulder-fin",
       boneNames: ["clavicle_l", "upperarm_l"],
-      geometry: bladeGeometry(0.042, 0.074, 0.020, -0.010),
+      geometry: sculptedHairLock(0.042, 0.074, 0.020, -0.010),
       material: metal,
       offset: [-0.032, 0.005, 0.032],
       rotation: [0.16, 0.06, -1.06],
@@ -281,7 +220,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
     {
       name: "ubc-kairo-v2-right-shoulder-fin",
       boneNames: ["clavicle_r", "upperarm_r"],
-      geometry: bladeGeometry(0.040, 0.070, 0.019, 0.010),
+      geometry: sculptedHairLock(0.040, 0.070, 0.019, 0.010),
       material: metal,
       offset: [0.032, 0.005, 0.032],
       rotation: [0.16, -0.06, 1.06],
@@ -374,7 +313,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-left-face-lock",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.017, 0.094, 0.017, -0.004),
+      geometry: sculptedHairLock(0.017, 0.094, 0.017, -0.004),
       material: hair,
       offset: [-0.050, 0.031, 0.025],
       rotation: [0.08, 0.16, -0.20],
@@ -383,7 +322,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-right-face-lock",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.017, 0.088, 0.017, 0.004),
+      geometry: sculptedHairLock(0.017, 0.088, 0.017, 0.004),
       material: hair,
       offset: [0.050, 0.034, 0.025],
       rotation: [0.08, -0.16, 0.18],
@@ -392,7 +331,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-ponytail-tip",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.020, 0.105, 0.018, 0.004),
+      geometry: sculptedHairLock(0.020, 0.105, 0.018, 0.004),
       material: hair,
       offset: [-0.006, -0.070, -0.146],
       rotation: [0.86, 0.08, -0.08],
@@ -401,7 +340,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-left-brow",
       boneNames: ["Head", "head"],
-      geometry: new THREE.BoxGeometry(0.028, 0.005, 0.009),
+      geometry: panelGeometry(0.028, 0.005, 0.009),
       material: dark,
       offset: [-0.019, 0.019, 0.067],
       rotation: [0.03, -0.03, -0.06],
@@ -410,7 +349,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-right-brow",
       boneNames: ["Head", "head"],
-      geometry: new THREE.BoxGeometry(0.028, 0.005, 0.009),
+      geometry: panelGeometry(0.028, 0.005, 0.009),
       material: dark,
       offset: [0.019, 0.019, 0.067],
       rotation: [0.03, 0.03, 0.06],
@@ -419,7 +358,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-left-cheek-plane",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.014, 0.028, 0.007, -0.002),
+      geometry: sculptedHairLock(0.014, 0.028, 0.003, -0.002),
       material: skin,
       offset: [-0.038, -0.007, 0.062],
       rotation: [-0.04, 0.18, -0.10],
@@ -428,7 +367,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-right-cheek-plane",
       boneNames: ["Head", "head"],
-      geometry: bladeGeometry(0.014, 0.028, 0.007, 0.002),
+      geometry: sculptedHairLock(0.014, 0.028, 0.003, 0.002),
       material: skin,
       offset: [0.038, -0.007, 0.062],
       rotation: [-0.04, -0.18, 0.10],
@@ -437,7 +376,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-collar-left",
       boneNames: ["spine_03"],
-      geometry: bladeGeometry(0.054, 0.044, 0.018, -0.010),
+      geometry: sculptedHairLock(0.054, 0.044, 0.018, -0.010),
       material: light,
       offset: [-0.036, 0.038, 0.066],
       rotation: [1.20, 0.03, -0.18],
@@ -446,7 +385,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-collar-right",
       boneNames: ["spine_03"],
-      geometry: bladeGeometry(0.054, 0.044, 0.018, 0.010),
+      geometry: sculptedHairLock(0.054, 0.044, 0.018, 0.010),
       material: light,
       offset: [0.036, 0.038, 0.066],
       rotation: [1.20, -0.03, 0.18],
@@ -465,7 +404,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-left-shoulder-wing",
       boneNames: ["clavicle_l", "upperarm_l"],
-      geometry: bladeGeometry(0.034, 0.064, 0.018, -0.009),
+      geometry: sculptedHairLock(0.034, 0.064, 0.018, -0.009),
       material: light,
       offset: [-0.028, 0.005, 0.030],
       rotation: [0.16, 0.05, -1.02],
@@ -474,7 +413,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
     {
       name: "ubc-sera-v2-right-shoulder-wing",
       boneNames: ["clavicle_r", "upperarm_r"],
-      geometry: bladeGeometry(0.031, 0.057, 0.017, 0.009),
+      geometry: sculptedHairLock(0.031, 0.057, 0.017, 0.009),
       material: primary,
       offset: [0.028, 0.007, 0.030],
       rotation: [0.16, -0.05, 1.02],

@@ -79,6 +79,26 @@ combat, AI counterplay and touch layout remain the baseline.
   The timestamp test exercises the clock contract, not a browser replay. Actual
   foot drift, pose quality and device frame pacing still need rendered audits.
 
+## Stage 5 — strike authoring and character material integrity
+- The baked skeleton clip grid now explicitly includes each registered authored
+  contact and contact-exit key, even when it falls between the ordinary samples.
+  The timeline still maps the same gameplay ticks to the same contact event.
+- Imported punch corrections favor the source strike hand at contact instead of
+  translating that endpoint with extra pelvis motion. Existing arm IK remains
+  reach-limited, so this is a target, not proof of zero error.
+- The throw clip loads, reaches maximum grip at the authored contact, then
+  releases and returns to the same ready hand positions. No throw damage/reach
+  or gameplay frame data changed.
+- Per-fighter outfit vertex colors now use private geometry, rather than
+  mutating shared cached GLTF geometry. Dispose private meshes, follower materials
+  and cloned skeletons while retaining shared source geometry.
+- Imported surface roughness/metalness differentiates matte cloth, skin, hair,
+  leather and armor while retaining the low-poly art style and authored palette.
+  Weighted body colors retain their existing dedicated outfit material.
+- Three regression cases cover event sampling, throw grip/release, and color
+  isolation. No new meshes, Blender source clips, photoreal textures or measured
+  performance claim in this stage. Review actual WebGL captures before merge.
+
 ## Regression gates
 - npm run test:rules (including tests/tps-input-frame-budget.test.ts).
 - npm run lint; npm run build; npm run test:ci:postbuild.

@@ -89,6 +89,7 @@ type QuaterniusRuntime = {
   lastMoveTick: number;
   lastReactionSerial: number;
   ownedMaterials: THREE.Material[];
+  sharedGeometries: Set<THREE.BufferGeometry>;
   bodyType: QuaterniusBodyType;
   modelUrl: string;
   lastPosition: THREE.Vector3 | null;
@@ -239,9 +240,10 @@ function cloneAndStyleModel(
   visual: FighterVisual,
   definition: FighterDefinition,
   bodyType: QuaterniusBodyType,
-): Pick<QuaterniusRuntime, "host" | "model" | "bones" | "ownedMaterials"> {
+): Pick<QuaterniusRuntime, "host" | "model" | "bones" | "ownedMaterials" | "sharedGeometries"> {
   const model = cloneSkeleton(source) as THREE.Group;
   const ownedMaterials: THREE.Material[] = [];
+  const sharedGeometries = new Set<THREE.BufferGeometry>();
   model.updateMatrixWorld(true);
   const sourceBounds = new THREE.Box3().setFromObject(model);
   const size = sourceBounds.getSize(new THREE.Vector3());
@@ -251,6 +253,7 @@ function cloneAndStyleModel(
   model.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
+    sharedGeometries.add(mesh.geometry);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -269,7 +272,7 @@ function cloneAndStyleModel(
   host.add(model);
   visual.root.add(host);
 
-  return { host, model, bones: nodeMap(model), ownedMaterials };
+  return { host, model, bones: nodeMap(model), ownedMaterials, sharedGeometries };
 }
 
 function setWorldQuaternion(object: THREE.Object3D, desiredWorld: THREE.Quaternion): void {
@@ -1212,8 +1215,21 @@ export function disposeQuaterniusModelSkin(visual: FighterVisual): void {
   if (!runtime) return;
   runtime.mixer.stopAllAction();
   runtime.mixer.uncacheRoot(runtime.model);
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set(runtime.ownedMaterials);
+  const skeletons = new Set<THREE.Skeleton>();
+  runtime.host.traverse(object => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!runtime.sharedGeometries.has(mesh.geometry)) geometries.add(mesh.geometry);
+    const entries = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    entries.forEach(material => materials.add(material));
+    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) skeletons.add((mesh as THREE.SkinnedMesh).skeleton);
+  });
   runtime.host.removeFromParent();
-  runtime.ownedMaterials.forEach((material) => material.dispose());
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
+  skeletons.forEach(skeleton => skeleton.dispose());
   runtimes.delete(visual.root);
 }
 

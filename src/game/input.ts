@@ -9,6 +9,8 @@ import {
 import {
   collapseDirectionTransitions,
   directionOfInput,
+  directionToInput,
+  quantizeDirection,
   type DigitalDirection,
 } from "./virtual-pad";
 
@@ -123,6 +125,8 @@ export class InputSystem {
   private keyboardCleanup: (() => void) | null = null;
   private readonly pendingTaps = new Map<ActionButton, TapDirections[]>();
   private lastTick = cloneInput(EMPTY_INPUT);
+  private gamepadDirection: DigitalDirection = "NEUTRAL";
+  private gamepadIndex: number | null = null;
 
   constructor() {
     for (const action of [
@@ -200,6 +204,50 @@ export class InputSystem {
     return frame;
   }
 
+  /** Standard gamepad: left stick / D-pad, south or west = ATTACK,
+   * east or right shoulder = STEP. Uses the same owner-aware action path. */
+  pollGamepad(pads?: ArrayLike<Gamepad | null>): void {
+    try {
+      const available = pads ?? (typeof navigator !== "undefined" ? navigator.getGamepads?.() : undefined);
+      let pad: Gamepad | null = null;
+      if (available) {
+        for (let index = 0; index < available.length; index += 1) {
+          const candidate = available[index];
+          if (candidate?.connected && candidate.mapping === "standard") {
+            pad = candidate;
+            if (candidate.index === this.gamepadIndex) break;
+          }
+        }
+      }
+      if (!pad || pad.index !== this.gamepadIndex) {
+        this.releaseOwner("standard-gamepad");
+        this.gamepadDirection = "NEUTRAL";
+        this.gamepadIndex = pad?.index ?? null;
+      }
+      if (!pad) return;
+      const pressed = (index: number) => Boolean(pad.buttons[index]?.pressed);
+      const dx = Number(pressed(15)) - Number(pressed(14));
+      const dy = Number(pressed(12)) - Number(pressed(13));
+      const digital = dx !== 0 || dy !== 0;
+      this.gamepadDirection = quantizeDirection(
+        digital ? dx : (pad.axes[0] ?? 0),
+        digital ? dy : -(pad.axes[1] ?? 0),
+        1, this.gamepadDirection, 0.24,
+      );
+      const frame = directionToInput(this.gamepadDirection);
+      frame.punch = pressed(0) || pressed(2);
+      frame.guard = pressed(1) || pressed(5);
+      for (const action of [...DIRECTION_BUTTONS, ...ACTION_BUTTONS]) {
+        if (frame[action]) this.press(action, "standard-gamepad");
+        else this.release(action, "standard-gamepad");
+      }
+    } catch {
+      this.releaseOwner("standard-gamepad");
+      this.gamepadIndex = null;
+      this.gamepadDirection = "NEUTRAL";
+    }
+  }
+
   isPressed(action: InputAction): boolean {
     return (this.owners.get(action)?.size ?? 0) > 0;
   }
@@ -208,6 +256,8 @@ export class InputSystem {
     for (const entries of this.owners.values()) entries.clear();
     this.pendingTaps.clear();
     this.lastTick = cloneInput(EMPTY_INPUT);
+    this.gamepadDirection = "NEUTRAL";
+    this.gamepadIndex = null;
   }
 
   attachKeyboard(target: Document = document): () => void {

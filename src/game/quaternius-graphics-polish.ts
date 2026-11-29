@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { sculptedHairLock, sculptedHairCap, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
+import { sculptedHairLock, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -186,14 +186,6 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
   const clothDark = clothMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x20242d), 0.18), 0.67);
   const specs: FollowerSpec[] = [
     {
-      name: "ubc-kairo-hair-cap",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairCap(0.082, "SWEPT"),
-      material: hair,
-      offset: [0, 0.054, -0.008],
-      scale: [0.78, 0.58, 0.80],
-    },
-    {
       name: "ubc-kairo-hair-crest",
       boneNames: ["Head", "head"],
       geometry: sculptedHairLock(0.050, 0.070, 0.038, 0.006),
@@ -289,14 +281,6 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
   const clothPrimary = clothMaterial(new THREE.Color(definition.colors.primary), 0.55);
   const clothDark = clothMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x1c2430), 0.20), 0.68);
   const specs: FollowerSpec[] = [
-    {
-      name: "ubc-sera-hair-cap",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairCap(0.078, "PARTED"),
-      material: hair,
-      offset: [0, 0.052, -0.008],
-      scale: [0.76, 0.58, 0.80],
-    },
     {
       name: "ubc-sera-fringe",
       boneNames: ["Head", "head"],

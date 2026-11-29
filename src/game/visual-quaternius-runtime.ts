@@ -8,7 +8,7 @@ import type { FighterDefinition, FighterState } from "./types";
 import { getVisualContactPoint, type FighterVisual } from "./visual";
 import { createCombatMotionLibrary, solveCombatLimb } from "./combat-motion-authoring";
 import { VIDEO_CHOREOGRAPHY_VERSION, VIDEO_STRIKE_CLIPS } from "./video-demo-choreography";
-import { COMBAT_MOTION_VERSION, combatFootCycle, combatStride, LOCOMOTION_DIRECTIONS, locomotionDirection, approachLocomotionHeading, locomotionBlendAtHeading } from "./combat-motion-clock";
+import { COMBAT_MOTION_VERSION, combatFootCycle, blendedCombatStride, LOCOMOTION_DIRECTIONS, locomotionDirection, approachLocomotionHeading, locomotionBlendAtHeading } from "./combat-motion-clock";
 import { sampleCombatMotionTimeline } from "./combat-motion-timeline";
 import { REFERENCE_KICK_VERSION } from "./reference-kick-choreography";
 import { planCombatMotionHandoff, type CombatMotionHandoffMode } from "./combat-motion-handoff";
@@ -514,9 +514,13 @@ function observeMotion(runtime: QuaterniusRuntime, fighter: FighterRuntime, delt
       runtime.motionX = step.dot(right);
       runtime.motionZ = step.dot(forward);
       const stature = fighter.visual.root.scale.x;
-      const sector = LOCOMOTION_DIRECTIONS.indexOf(locomotionDirection(runtime.motionX, runtime.motionZ));
-      const stride = combatStride(fighter.definition.archetype === "SPEED", Math.sin(sector * Math.PI / 4));
+      runtime.walkHeading = approachLocomotionHeading(
+        runtime.lastState === "WALK" ? runtime.walkHeading : null,
+        runtime.motionX, runtime.motionZ, delta,
+      );
+      const stride = blendedCombatStride(fighter.definition.archetype === "SPEED", runtime.walkHeading);
       runtime.gaitPhase = (runtime.gaitPhase + step.length() * .62 / Math.max(.1, stature * stride)) % 1;
+      runtime.host.userData.combatMotionEffectiveStride = stride;
     }
   }
   runtime.lastPosition = fighter.position.clone();
@@ -670,7 +674,6 @@ function playClip(runtime: QuaterniusRuntime, name: string, loop: boolean, speed
   runtime.mixer.stopAllAction();
   runtime.activeWalkDirections.clear();
   if (blendedWalk) {
-    runtime.walkHeading = null;
     runtime.currentClip = CONTINUOUS_WALK_CLIP;
     runtime.currentAction = null;
     runtime.host.userData.quaterniusCurrentClip = CONTINUOUS_WALK_CLIP;
@@ -704,10 +707,10 @@ function advance(runtime: QuaterniusRuntime, timeSeconds: number, frozen = false
  * the stick crosses an eight-way sector boundary. No motion runs per idle bone.
  */
 function sampleContinuousWalk(runtime: QuaterniusRuntime, delta: number): void {
-  runtime.walkHeading = approachLocomotionHeading(
-    runtime.walkHeading, runtime.motionX, runtime.motionZ, delta,
-  );
+  // Heading is advanced exactly once by observeMotion, not by mixer sampling.
+  if (runtime.walkHeading === null) runtime.walkHeading = Math.atan2(runtime.motionX, runtime.motionZ);
   const blend = locomotionBlendAtHeading(runtime.walkHeading);
+  void delta;
   for (const direction of LOCOMOTION_DIRECTIONS) {
     const weight = (direction === blend.first ? blend.firstWeight : 0)
       + (direction === blend.second ? blend.secondWeight : 0);
@@ -1127,7 +1130,7 @@ export function finalizeQuaterniusModelPose(fighter: FighterRuntime, timeSeconds
   runtime.finalTime = timeSeconds;
   const walking = fighter.state === "WALK";
   if (!walking || fighter.hitStop > 0) {
-    if (!walking) { runtime.plantedFeet.l = null; runtime.plantedFeet.r = null; fighter.visual.root.userData.combatMotionFootDrift = 0; }
+    if (!walking) { runtime.plantedFeet.l = null; runtime.plantedFeet.r = null; fighter.visual.root.userData.combatMotionFootDrift = 0; fighter.visual.root.userData.combatMotionPlantedCount = 0; }
     if (fighter.visual.root.userData.combatTps) recordInertialPose(runtime.bones, runtime.poseHistory, runtime.pendingPoseDelta);
     runtime.pendingPoseDelta = 0;
     return;

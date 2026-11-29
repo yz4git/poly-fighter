@@ -196,7 +196,9 @@ export class InputSystem {
       }
       const tap = taps.shift();
       frame[button] = true;
-      direction ??= tap;
+      // A held STEP is a modifier: direction can be pressed after STEP in
+      // the same tick. Only a released STEP tap needs its old direction.
+      if (button !== "guard" || !this.isPressed("guard")) direction ??= tap;
       if (!taps.length) this.pendingTaps.delete(button);
     }
     if (direction) for (const button of DIRECTION_BUTTONS) frame[button] = direction[button];

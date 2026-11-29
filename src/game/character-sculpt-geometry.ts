@@ -56,3 +56,23 @@ export function sculptedPanel(width:number,height:number,depth:number,topScale=1
     {y:height/2,width:width*topScale*.88,depth:depth*.68},
   ],OCTAGON);
 }
+
+
+/** A low-poly scalp shell sculpted along swept or side-parted flow lines.
+ * It replaces the old round cap, retaining the same radius and bone anchor. */
+export function sculptedHairCap(radius:number, style:"SWEPT"|"PARTED"):THREE.BufferGeometry {
+  const geometry=new THREE.IcosahedronGeometry(radius,2);
+  const position=geometry.getAttribute("position");
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i)/radius,y=position.getY(i)/radius,z=position.getZ(i)/radius;
+    const crown=Math.max(0,y);
+    const flow=style==="SWEPT" ? Math.sin((x+z*.65)*12) : Math.cos((x-z*.32)*14);
+    const ridge=1+crown*(.035+.026*flow);
+    const sweep=style==="SWEPT" ? -.045 : .025;
+    position.setXYZ(i,radius*(x*ridge+sweep*crown*crown),radius*y*ridge,radius*(z*ridge-.028*crown));
+  }
+  position.needsUpdate=true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  return geometry;
+}

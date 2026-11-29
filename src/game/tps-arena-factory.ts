@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { addArenaArchitecture, createArenaPanelMap } from "./tps-arena-surface";
 
 export const TPS_ARENA_RADIUS = 6.8;
 
@@ -8,16 +9,18 @@ export function createCircularArena(): { group: THREE.Group; disposables: Array<
   const disposables: Array<THREE.BufferGeometry | THREE.Material> = [];
 
   const floorGeometry = new THREE.CircleGeometry(TPS_ARENA_RADIUS, 72);
-  const floorMaterial = new THREE.MeshPhysicalMaterial({
-  color: 0x081827,
-  emissive: 0x02070e,
-  emissiveIntensity: 0.34,
-  roughness: 0.62,
-  metalness: 0.28,
-  clearcoat: 0.32,
-  clearcoatRoughness: 0.78,
-});
+  const panelMap = createArenaPanelMap();
+  const floorMaterial = new THREE.MeshStandardMaterial({
+    color: 0xc3d2df,
+    map: panelMap,
+    emissive: 0x02070e,
+    emissiveIntensity: 0.22,
+    roughness: 0.68,
+    metalness: 0.18,
+  });
+  floorMaterial.addEventListener("dispose", () => panelMap.dispose());
   const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+  floor.name = "tps-panel-floor";
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.012;
   group.add(floor);
@@ -59,15 +62,15 @@ export function createCircularArena(): { group: THREE.Group; disposables: Array<
 
   const spokeMaterial = new THREE.LineBasicMaterial({ color: 0x173a5a, transparent: true, opacity: 0.52 });
   disposables.push(spokeMaterial);
+  const spokes: THREE.Vector3[] = [];
   for (let index = 0; index < 12; index += 1) {
     const angle = index * Math.PI / 6;
-    const geometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0.008, 0),
-      new THREE.Vector3(Math.cos(angle) * TPS_ARENA_RADIUS, 0.008, Math.sin(angle) * TPS_ARENA_RADIUS),
-    ]);
-    group.add(new THREE.Line(geometry, spokeMaterial));
-    disposables.push(geometry);
+    spokes.push(new THREE.Vector3(0, 0.008, 0),
+      new THREE.Vector3(Math.cos(angle) * TPS_ARENA_RADIUS, 0.008, Math.sin(angle) * TPS_ARENA_RADIUS));
   }
+  const spokeGeometry = new THREE.BufferGeometry().setFromPoints(spokes);
+  group.add(new THREE.LineSegments(spokeGeometry, spokeMaterial));
+  disposables.push(spokeGeometry);
 
   // Keep scenery outside the shoulder-camera orbit. The previous pillar ring
   // sat directly between the camera and fighters and produced large foreground
@@ -77,16 +80,23 @@ export function createCircularArena(): { group: THREE.Group; disposables: Array<
   const beaconGeometry = new THREE.OctahedronGeometry(0.11, 0);
   const beaconMaterial = new THREE.MeshBasicMaterial({ color: 0x61ddff, transparent: true, opacity: 0.72 });
   disposables.push(pillarGeometry, pillarMaterial, beaconGeometry, beaconMaterial);
+  const pillars = new THREE.InstancedMesh(pillarGeometry, pillarMaterial, 12);
+  const beacons = new THREE.InstancedMesh(beaconGeometry, beaconMaterial, 12);
+  pillars.name = "tps-horizon-pillars";
+  beacons.name = "tps-horizon-beacons";
+  const matrix = new THREE.Matrix4();
   for (let index = 0; index < 12; index += 1) {
     const angle = index * Math.PI / 6;
     const x = Math.cos(angle) * (TPS_ARENA_RADIUS + 2.15);
     const z = Math.sin(angle) * (TPS_ARENA_RADIUS + 2.15);
-    const pillar = new THREE.Mesh(pillarGeometry, pillarMaterial);
-    pillar.position.set(x, 0.725, z);
-    const beacon = new THREE.Mesh(beaconGeometry, beaconMaterial);
-    beacon.position.set(x, 1.5, z);
-    group.add(pillar, beacon);
+    pillars.setMatrixAt(index, matrix.makeTranslation(x, .725, z));
+    beacons.setMatrixAt(index, matrix.makeTranslation(x, 1.5, z));
   }
+  pillars.instanceMatrix.needsUpdate = true;
+  beacons.instanceMatrix.needsUpdate = true;
+  pillarGeometry.addEventListener("dispose", () => { pillars.dispose(); beacons.dispose(); });
+  group.add(pillars, beacons);
+  addArenaArchitecture(group, disposables, TPS_ARENA_RADIUS);
 
   return { group, disposables };
 }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createEyeColors } from "./character-eye-pigment";
 import { tpsRecoveryClipPhase, TPS_THROW_BREAK_POSE_TICKS, TPS_UKEMI_POSE_TICKS } from "./tps-throw-ukemi";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -263,6 +264,27 @@ function cloneAndStyleModel(
       return next;
     });
     mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
+    // The supplied eye material has no iris texture and all-white vertex colors.
+    // Preserve the actual skinned eyeball, but replace its pigment per fighter.
+    if (cloned.every(material => /(?:^|_)eyes?$/i.test(material.name))
+        && mesh.geometry.getAttribute("position")) {
+      const iris = new THREE.Color(definition.archetype === "POWER" ? 0x785034 : 0x536d83);
+      const colors = createEyeColors(mesh.geometry.getAttribute("position"), iris);
+      if (colors) {
+        mesh.geometry = mesh.geometry.clone();
+        mesh.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        mesh.userData.characterEyePigment = true;
+        for (const material of cloned) {
+          if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+          material.color.set(0xffffff);
+          material.vertexColors = true;
+          material.flatShading = false;
+          material.roughness = .34;
+          material.metalness = 0;
+          material.needsUpdate = true;
+        }
+      }
+    }
   });
 
   const host = new THREE.Group();

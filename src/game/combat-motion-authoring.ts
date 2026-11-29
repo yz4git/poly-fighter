@@ -7,7 +7,7 @@ import { motionDnaForFighter } from "./motion-profile";
 import { ballAnchoredStancePivot, stylePunchKinetics, styleKickUpperBody, MOTIONBRICKS_FULLBODY_FORCE_VERSION } from "./combat-force-transfer";
 import type { FighterDefinition } from "./types";
 import { isReferenceKick, REFERENCE_KICK_VERSION, sampleReferenceKickChoreography } from "./reference-kick-choreography";
-import { authoredMotionEvents, authoredBakePhases } from "./combat-motion-timeline";
+import { authoredMotionEvents, authoredBakePhases, throwMotionBeats } from "./combat-motion-timeline";
 import { sampleHeroVideoChoreography, VIDEO_STRIKE_CLIPS, VIDEO_CHOREOGRAPHY_VERSION, type VideoStrike } from "./video-demo-choreography";
 
 type Transform = { position: THREE.Vector3; rotation: THREE.Quaternion };
@@ -380,9 +380,7 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
   author("CM_Throw", .7, u => {
     // Real two-hand grip and hip turn, not a generic short forward lean.
     // The throw interaction remains owned by the deterministic contact engine.
-    const prep = smoothMotion(u / .20) * (1 - smoothMotion((u - .26) / .19));
-    const grip = smoothMotion((u - .24) / .23) * (1 - smoothMotion((u - .62) / .30));
-    const release = smoothMotion((u - .43) / .15) * (1 - smoothMotion((u - .72) / .25));
+    const { prep, grip, release } = throwMotionBeats(u);
     body({
       drop: -.08 * prep - .12 * grip,
       side: -.035 * grip,
@@ -390,11 +388,11 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
       yaw: -.22 * prep - .72 * release,
       pitch: .19 * grip - .20 * release,
       roll: -.12 * release,
-      chest: .075 + .09 * grip,
+      chest: .035 + .13 * grip + .04 * prep,
       leftFoot: [-width - .018 * grip, 0, .065 + .035 * grip],
       rightFoot: [width + .028 * grip, 0, -.07 - .025 * grip],
-      leftHand: [-.13 - .08 * grip + release * .13, .735 - grip * .13, .172 + grip * .22 - release * .06],
-      rightHand: [.12 + .07 * grip + release * .08, .756 - grip * .12, .125 + grip * .26 - release * .07],
+      leftHand: [guardHands.l[0] - .122 * grip + release * .13, .735 - grip * .13, .172 + grip * .22 - release * .06],
+      rightHand: [guardHands.r[0] + .107 * grip + release * .08, .756 - grip * .12, .125 + grip * .26 - release * .07],
     });
   }, 49);
 

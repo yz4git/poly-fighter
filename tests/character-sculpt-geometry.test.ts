@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { sculptHeadLateralX, conformingTorsoMix } from "../src/game/quaternius-outfit-skin";
 import { sculptedHairLock, sculptedPanel, sculptedHairCap } from "../src/game/character-sculpt-geometry";
 
 test("sculpted accessory lofts are closed, finite, outward-wound and inexpensive", () => {
@@ -46,5 +47,34 @@ test("scalp caps have distinct shape and bounded expansion", () => {
     assert.ok(Math.max(size.x,size.y,size.z)<.18);
     assert.ok(g.attributes.position.count/3<=320);
     g.dispose();
+  }
+});
+
+
+test("jaw sculpt preserves central facial landmarks, upper head and neck while differentiating fighter silhouettes", () => {
+  const center=0,half=.06;
+  for(const a of ["POWER","SPEED"] as const){
+    assert.equal(sculptHeadLateralX(0,center,half,.3,1,a),0);
+    assert.equal(sculptHeadLateralX(.05,center,half,.75,1,a),.05);
+    assert.equal(sculptHeadLateralX(.05,center,half,.05,1,a),.05);
+    assert.equal(sculptHeadLateralX(.05,center,half,.3,.4,a),.05);
+    const right=sculptHeadLateralX(.05,center,half,.3,1,a);
+    const left=sculptHeadLateralX(-.05,center,half,.3,1,a);
+    assert.ok(Math.abs(right+left)<1e-8);
+    assert.ok(Math.abs(right-.05)<.006);
+    assert.ok(a==="POWER"?right>.05:right<.05);
+  }
+});
+
+test("conforming garment palette remains bounded and fades out at torso joints", () => {
+  assert.equal(conformingTorsoMix(0,.1,.1).coverage,0);
+  assert.equal(conformingTorsoMix(0,1,.5).side,0);
+  assert.equal(conformingTorsoMix(1,1,.5).side,1);
+  assert.equal(conformingTorsoMix(0,1,.5).coverage,1);
+  for(let i=0;i<=100;i++){
+    const u=i/100;
+    const mix=conformingTorsoMix(u*2-1,u,u*.75);
+    assert.ok(Object.values(mix).every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+    assert.deepEqual(mix,conformingTorsoMix(1-u*2,u,u*.75));
   }
 });

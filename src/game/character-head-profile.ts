@@ -36,6 +36,18 @@ export function scalpCoverage(x01:number,h:number,z01:number,weight:number,arche
   return smooth(weight,.43,.80)*smooth(h,line-.022,line+.022);
 }
 
+/** Shape actual scalp vertices into a continuous fitted hair volume.
+ * The coverage mask feathers toward zero at the hairline, while broad
+ * swept/parted ridges add silhouette without separate intersecting spheres.
+ * Return a fraction of the measured head height. */
+export function scalpVolume(x01:number,h:number,z01:number,weight:number,archetype:Archetype):number{
+  const coverage=scalpCoverage(x01,h,z01,weight,archetype);
+  const crown=smooth(h,.40,.88);
+  const flow=archetype==="POWER" ? x01+z01*.65 : Math.abs(x01-.12)-z01*.32;
+  const ridge=.75+.25*Math.cos(flow*11);
+  return coverage*coverage*(.018+crown*(archetype==="POWER"?.043:.035))*ridge;
+}
+
 export function profilePosition(
   p:THREE.Vector3,b:HeadBounds,weight:number,archetype:Archetype,jaw:(x:number,center:number,half:number,h:number,w:number,a:Archetype)=>number,
   target=new THREE.Vector3(),
@@ -43,7 +55,14 @@ export function profilePosition(
   const height=b.maxY-b.minY, depth=b.maxZ-b.minZ;
   if(!(height>1e-5&&depth>1e-5&&b.halfWidth>1e-5&&weight>.65)) return target.copy(p);
   const h=(p.y-b.minY)/height, x01=(p.x-b.centerX)/b.halfWidth, z01=(p.z-b.minZ)/depth;
-  return target.set(jaw(p.x,b.centerX,b.halfWidth,h,weight,archetype),p.y,p.z+height*facialProfileDeltaZ(x01,h,z01,weight,archetype));
+  const hair = height*scalpVolume(x01,h,z01,weight,archetype);
+  const dx=x01, dy=(h-.48)*1.9, dz=(z01-.50)*2;
+  const inv=1/Math.max(1e-5,Math.hypot(dx,dy,dz));
+  return target.set(
+    jaw(p.x,b.centerX,b.halfWidth,h,weight,archetype)+hair*dx*inv,
+    p.y+hair*dy*inv,
+    p.z+height*facialProfileDeltaZ(x01,h,z01,weight,archetype)+hair*dz*inv,
+  );
 }
 
 /** Transform authored normals by the local inverse-transpose Jacobian rather

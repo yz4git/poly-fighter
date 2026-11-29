@@ -21,6 +21,25 @@ combat, AI counterplay and touch layout remain the baseline.
 - lifecycle / PWA: no hidden or paused combat/render catch-up; versioned network-first
   cache refuses to cache errors and never returns HTML for failed model/script fetches.
 
+## Stage 2 — tactical individuality and camera
+- ai-behavior-trees-utility-ai: retain the existing fixed-step decision state machine and
+  weight its existing utility candidates by character: KAIRO pressure boxer, SERA angle
+  striker, VANTA counter specialist, AXION heavy grappler. Weights are preferences, not
+  exclusive move sets; default generic director remains compatible with legacy callers.
+- Styled TPS CPU reaction checks wait for 14/10/6 observed ticks (easy/normal/hard) and spend
+  only one reactive roll per observed strike. Existing telegraph, recovery, habit and
+  counterplay rules remain in charge. This is not a blanket delay on all CPU decisions.
+- Ring-edge steering redirects outward voluntary locomotion, never knockback or committed
+  attack motion. Character spacing offsets are small and only affect the neutral spacing
+  fallback, not attack reach.
+- game-feel / camera-systems: reuse the shared core impact coordinate for the additional
+  spectacle, remove the second normal FOV override, apply exponential final-attack smoothing,
+  and honor camera shake OFF / OS reduced motion in both camera layers. Pooled effects still
+  expire while motion is off.
+- Added four targeted regression cases (style, observed reaction, edge steering, camera FX
+  lifecycle) in tests/tps-cpu-style.test.ts. Runtime balance and visual quality still require
+  CI artifacts and real device playtesting.
+
 ## Regression gates
 - npm run test:rules (including tests/tps-input-frame-budget.test.ts).
 - npm run lint; npm run build; npm run test:ci:postbuild.

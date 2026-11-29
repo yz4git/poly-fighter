@@ -85,3 +85,21 @@ test("adaptive budget ignores a hitch, reduces on sustained load, and recovers s
   budget.sample(1000, true);
   assert.equal(budget.scale, 1);
 });
+
+
+test("held STEP uses direction pressed later in the same simulation tick", () => {
+  const input = new InputSystem();
+  input.press("guard", "step");
+  input.press("right", "pad");
+  const frame = input.frameForTick();
+  assert.equal(frame.guard, true);
+  assert.equal(frame.right, true);
+});
+
+test("sustained severe visible frame delays still reduce adaptive quality", () => {
+  const budget = new TpsFrameBudget();
+  for (let i = 0; i < 150; i += 1) budget.sample(320, true);
+  assert.equal(budget.scale, .875);
+  for (let i = 0; i < 150; i += 1) budget.sample(320, true);
+  assert.equal(budget.scale, .75);
+});

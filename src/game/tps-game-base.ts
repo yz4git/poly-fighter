@@ -149,6 +149,7 @@ export class TpsFightGame {
   private readonly options: TpsFightGameOptions;
   private readonly clock = new FixedStepClock(FIXED_STEP);
   private readonly frameBudget = new TpsFrameBudget();
+  private readonly reducedMotion = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
   private readonly arenaDisposables: Array<THREE.BufferGeometry | THREE.Material>;
   private readonly lockRing: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
   private readonly lockStem: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
@@ -289,7 +290,7 @@ export class TpsFightGame {
     this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47, this.p2Dna.id);
 
     this.effects.onShake = (amount) => {
-      if (!this.settings.get().cameraShake) return;
+      if (!this.cameraMotionEnabled()) return;
       this.cameraImpact = Math.min(0.085, this.cameraImpact + amount * 0.55);
     };
     this.resetRound();
@@ -2039,7 +2040,12 @@ export class TpsFightGame {
     this.camera.lookAt(this.cameraLookTarget);
   }
 
+  cameraMotionEnabled(): boolean {
+    return this.settings.get().cameraShake && !this.reducedMotion?.matches;
+  }
+
   private applyCameraImpactShake(right: THREE.Vector3, delta: number): void {
+    if (!this.cameraMotionEnabled()) { this.cameraImpact = 0; return; }
     if (this.cameraImpact <= 0.001) return;
 
     const impact = this.cameraImpact;

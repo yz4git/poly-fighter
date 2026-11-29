@@ -13,9 +13,14 @@ export class AudioManager {
   private context: AudioContext | null = null;
   private enabled = true;
   private noiseBuffer: AudioBuffer | null = null;
+  private master: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private readonly pending = new Set<number>();
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (this.master && this.context) this.master.gain.setTargetAtTime(enabled ? 0.78 : 0, this.context.currentTime, 0.015);
+    if (!enabled) this.clearPending();
   }
 
   async resume(): Promise<void> {
@@ -24,12 +29,23 @@ export class AudioManager {
       const audioWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
       const AudioContextConstructor = window.AudioContext ?? audioWindow.webkitAudioContext;
       if (!AudioContextConstructor) return;
-      this.context ??= new AudioContextConstructor();
+      if (!this.context) {
+        const context = new AudioContextConstructor();
+        this.context = context;
+        this.master = context.createGain();
+        this.master.gain.value = this.enabled ? 0.78 : 0;
+        this.compressor = context.createDynamicsCompressor();
+        this.compressor.threshold.value = -12;
+        this.compressor.knee.value = 12;
+        this.compressor.ratio.value = 5;
+        this.compressor.attack.value = 0.003;
+        this.compressor.release.value = 0.12;
+        this.master.connect(this.compressor).connect(context.destination);
+      }
       if (this.context.state === "suspended") await this.context.resume();
     } catch (error) {
       console.warn("[POLY FIGHTER] audio unavailable", error);
-      this.context = null;
-      this.noiseBuffer = null;
+      this.destroy();
     }
   }
 
@@ -44,7 +60,8 @@ export class AudioManager {
     envelope.gain.setValueAtTime(0.0001, now);
     envelope.gain.exponentialRampToValueAtTime(gain, now + 0.008);
     envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    oscillator.connect(envelope).connect(this.context.destination);
+    oscillator.connect(envelope).connect(this.master ?? this.context.destination);
+    oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
     oscillator.start(now);
     oscillator.stop(now + duration + 0.015);
   }
@@ -76,7 +93,8 @@ export class AudioManager {
     envelope.gain.setValueAtTime(0.0001, now);
     envelope.gain.exponentialRampToValueAtTime(gain, now + 0.004);
     envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    source.connect(filter).connect(envelope).connect(context.destination);
+    source.connect(filter).connect(envelope).connect(this.master ?? context.destination);
+    source.onended = () => { source.disconnect(); filter.disconnect(); envelope.disconnect(); };
     source.start(now);
     source.stop(now + duration + 0.01);
   }
@@ -103,7 +121,7 @@ export class AudioManager {
     this.tone(event.counter ? 920 : heavy ? 760 : 1080, heavy ? 0.038 : 0.026, "square", heavy ? 0.026 : 0.016, heavy ? -260 : -360);
 
     if (heavy) {
-      window.setTimeout(() => this.tone(46, 0.12, "triangle", 0.034, -6), 18);
+      this.schedule(() => this.tone(46, 0.12, "triangle", 0.034, -6), 18);
     }
   }
 
@@ -134,7 +152,7 @@ export class AudioManager {
     this.noise(0.040, 0.022, 1800, true);
     this.tone(42, 0.20, "triangle", 0.050, -6);
     this.tone(event.counter ? 1580 : 1320, 0.028, "square", 0.020, -760);
-    window.setTimeout(() => this.tone(58, 0.16, "sawtooth", 0.028, -18), 24);
+    this.schedule(() => this.tone(58, 0.16, "sawtooth", 0.028, -18), 24);
   }
 
   combatSignature(kind: CombatSignatureKind, fighter: string): void {
@@ -149,14 +167,14 @@ export class AudioManager {
     if (kind === "REVERSAL") {
       this.noise(0.075, 0.044, sera ? 1750 : 640, false);
       this.tone(sera ? 960 : 92, 0.15, sera ? "triangle" : "sawtooth", 0.046, sera ? 520 : -42);
-      window.setTimeout(() => this.tone(sera ? 1540 : 54, 0.12, "triangle", 0.032, sera ? -620 : -10), 18);
+      this.schedule(() => this.tone(sera ? 1540 : 54, 0.12, "triangle", 0.032, sera ? -620 : -10), 18);
       return;
     }
     this.noise(0.13, 0.068, 430, false);
     this.noise(0.055, 0.034, 2100, true);
     this.tone(44, 0.34, "sawtooth", 0.072, -8);
     this.tone(sera ? 1680 : 1120, 0.055, "square", 0.032, -760);
-    window.setTimeout(() => this.tone(38, 0.42, "triangle", 0.052, -5), 34);
+    this.schedule(() => this.tone(38, 0.42, "triangle", 0.052, -5), 34);
   }
 
   rush(perfect = false, dash = false): void {
@@ -174,21 +192,39 @@ export class AudioManager {
 
   roundStart(): void {
     this.tone(392, 0.09, "triangle", 0.05, 55);
-    window.setTimeout(() => this.tone(587, 0.12, "triangle", 0.055, 80), 90);
+    this.schedule(() => this.tone(587, 0.12, "triangle", 0.055, 80), 90);
   }
 
   ko(): void {
     this.tone(94, 0.32, "sawtooth", 0.095, -54);
-    window.setTimeout(() => this.tone(48, 0.48, "triangle", 0.08, -20), 110);
+    this.schedule(() => this.tone(48, 0.48, "triangle", 0.08, -20), 110);
   }
 
   ui(): void {
     this.tone(640, 0.045, "square", 0.035, 90);
   }
 
+  private schedule(callback: () => void, delay: number): void {
+    const timer = window.setTimeout(() => {
+      this.pending.delete(timer);
+      if (this.enabled && this.context) callback();
+    }, delay);
+    this.pending.add(timer);
+  }
+
+  private clearPending(): void {
+    for (const timer of this.pending) window.clearTimeout(timer);
+    this.pending.clear();
+  }
+
   destroy(): void {
-    void this.context?.close();
+    this.clearPending();
+    this.master?.disconnect();
+    this.compressor?.disconnect();
+    if (this.context && this.context.state !== "closed") void this.context.close().catch(() => undefined);
     this.context = null;
+    this.master = null;
+    this.compressor = null;
     this.noiseBuffer = null;
   }
 }

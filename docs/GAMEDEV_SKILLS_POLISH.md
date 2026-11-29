@@ -49,7 +49,7 @@ combat, AI counterplay and touch layout remain the baseline.
   the floor's clearcoat. The floor owns and disposes its map.
 - Add a platform skirt, lower service apron, 32 perimeter fixtures and a distant industrial
   skyline. Batch repeated fixtures, towers, window bands, original horizon pillars/beacons
-  and radial lines. Arena-factory static renderables go from 42 to 14 by object count
+  and radial lines. Arena-factory static renderables go from 42 to 15 by object count
   (not measured GPU draw calls). All opaque props stay beyond the floor or below it.
 - Original 64x64 alpha contact mask replaces hard discs; shadow opacity and spread depend
   on actual airborne height rather than an arbitrary pulse. No additional shadow pass.

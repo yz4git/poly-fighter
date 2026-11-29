@@ -1,4 +1,6 @@
 import type { InputFrame, FighterState, HitLevel } from "./types";
+import type { FighterDnaId } from "./fighter-dna";
+import { tpsCpuStyle, tpsCpuStyleWeight, tpsCpuReactionDelay } from "./tps-cpu-style";
 import { TpsCpuStrikeReader, type TpsCpuStrikeReadout } from "./tps-cpu-strike-read";
 import { EMPTY_INPUT, cloneInput } from "./types";
 
@@ -226,13 +228,17 @@ export class CpuFunDirector {
   private retaliation = 0;
   private pressure = 0;
   private recentAttacks: CpuIntent[] = [];
+  private observedAttackTicks = 0;
+  private observedMoveId: string | null = null;
+  private observedMoveTick = -1;
+  private threatResponseSpent = false;
   private readonly strikeReader = new TpsCpuStrikeReader();
 
   getStrikeRead(): TpsCpuStrikeReadout {
     return this.strikeReader.readout();
   }
 
-  constructor(private readonly difficulty: CpuDifficulty = "NORMAL", seed = 17) {
+  constructor(private readonly difficulty: CpuDifficulty = "NORMAL", seed = 17, private readonly styleId?: FighterDnaId) {
     this.profile = PROFILES[difficulty];
     this.seed = seed;
   }
@@ -244,6 +250,21 @@ export class CpuFunDirector {
 
   observe(situation: CpuSituation): void {
     const { self, opponent, distance } = situation;
+    if (opponent.state === "ATTACK") {
+      const tick = opponent.moveTick ?? this.observedMoveTick + 1;
+      if (this.observedMoveId !== opponent.moveId || tick < this.observedMoveTick || this.observedAttackTicks === 0) {
+        this.observedAttackTicks = 0;
+        this.threatResponseSpent = false;
+      }
+      this.observedMoveId = opponent.moveId;
+      this.observedMoveTick = tick;
+      this.observedAttackTicks += 1;
+    } else {
+      this.observedAttackTicks = 0;
+      this.observedMoveId = null;
+      this.observedMoveTick = -1;
+      this.threatResponseSpent = false;
+    }
     this.strikeReader.observe({
       state: opponent.state,
       moveId: opponent.moveId,
@@ -303,7 +324,7 @@ export class CpuFunDirector {
 
   private chooseWeighted(candidates: Array<[CpuIntent, number]>): CpuIntent {
     const weighted = candidates
-      .map(([intent, weight]) => [intent, Math.max(0, weight * this.recentPenalty(intent))] as const)
+      .map(([intent, weight]) => [intent, Math.max(0, weight * this.recentPenalty(intent) * tpsCpuStyleWeight(this.styleId, intent))] as const)
       .filter(([, weight]) => weight > 0);
     const total = weighted.reduce((sum, [, weight]) => sum + weight, 0);
     if (total <= 0) return "WAIT";
@@ -367,13 +388,21 @@ export class CpuFunDirector {
     }
 
     if (threat) {
+      // The live TPS rivals get only one reactive roll per visible attack,
+      // after a difficulty-dependent perception delay. Generic legacy AI
+      // callers retain their previous policy unless a fighter is supplied.
+      if (this.styleId && (this.observedAttackTicks < tpsCpuReactionDelay(this.difficulty) || this.threatResponseSpent)) {
+        return this.decision("WAIT", "visible-threat-reaction-window", comebackMercy);
+      }
+      this.threatResponseSpent = true;
+      const style = tpsCpuStyle(this.styleId);
       const reactionChance = this.profile.reaction * (1 - comebackMercy * 0.42);
       if (this.random() < reactionChance) {
         // More evasion against previously SEEN low pressure, more possible
         // counter-guards against repeated punches. Still a probability check
         // AFTER the original difficulty-dependent reaction chance.
-        const counterChance = (0.08 + this.playerAttackHabit * 0.30) * this.profile.adaptation + upperRead * .10;
-        const evadeChance = 0.20 + this.playerAdvanceHabit * 0.18 + lowRead * .26;
+        const counterChance = clamp01((0.08 + this.playerAttackHabit * 0.30 + style.counterBias) * this.profile.adaptation + upperRead * .10);
+        const evadeChance = clamp01(0.20 + this.playerAdvanceHabit * 0.18 + lowRead * .26 + style.evadeBias);
         const roll = this.random();
         if (roll < counterChance && this.difficulty !== "EASY") {
           return this.decision("COUNTER", "read-player-attack", comebackMercy);

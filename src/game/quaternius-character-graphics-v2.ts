@@ -89,7 +89,12 @@ function addFollower(visual: FighterVisual, host: THREE.Object3D, spec: V2Follow
   bone.updateWorldMatrix(true, false);
   visual.root.getWorldQuaternion(rootWorldQuaternion);
   bone.getWorldQuaternion(boneWorldQuaternion);
-  bindBoneRootQuaternion.copy(rootWorldQuaternion).invert().multiply(boneWorldQuaternion).normalize();
+  const canonicalBind = bone.userData.quaterniusBindRootQuaternion;
+  if (Array.isArray(canonicalBind) && canonicalBind.length === 4 && canonicalBind.every(Number.isFinite)) {
+    bindBoneRootQuaternion.fromArray(canonicalBind).normalize();
+  } else {
+    bindBoneRootQuaternion.copy(rootWorldQuaternion).invert().multiply(boneWorldQuaternion).normalize();
+  }
   inverseBindBoneRootQuaternion.copy(bindBoneRootQuaternion).invert();
 
   const sync = (): void => {

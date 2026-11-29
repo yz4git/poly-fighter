@@ -13,6 +13,9 @@ import {
 } from "./virtual-pad";
 
 type InputOwner = number | string;
+const ACTION_BUTTONS: readonly ActionButton[] = ["punch", "kick", "guard"];
+const DIRECTION_BUTTONS: readonly DirectionButton[] = ["left", "right", "up", "down"];
+type TapDirections = Pick<InputFrame, DirectionButton>;
 
 export class InputBuffer {
   private readonly maxLength: number;
@@ -118,6 +121,8 @@ export class CommandParser {
 export class InputSystem {
   private readonly owners = new Map<InputAction, Set<InputOwner>>();
   private keyboardCleanup: (() => void) | null = null;
+  private readonly pendingTaps = new Map<ActionButton, TapDirections[]>();
+  private lastTick = cloneInput(EMPTY_INPUT);
 
   constructor() {
     for (const action of [
@@ -134,7 +139,19 @@ export class InputSystem {
   }
 
   press(action: InputAction, owner: InputOwner): void {
-    this.owners.get(action)?.add(owner);
+    const owners = this.owners.get(action);
+    if (!owners || owners.has(owner)) return;
+    const wasHeld = owners.size > 0;
+    owners.add(owner);
+    if (!wasHeld && ACTION_BUTTONS.includes(action as ActionButton)) {
+      const button = action as ActionButton;
+      const { left, right, up, down } = this.frame();
+      const taps = this.pendingTaps.get(button) ?? [];
+      // Bound the latch: rapid taps can survive a render gap without storing a
+      // long macro that would play after the player has stopped touching.
+      if (taps.length < 2) taps.push({ left, right, up, down });
+      this.pendingTaps.set(button, taps);
+    }
   }
 
   release(action: InputAction, owner: InputOwner): void {
@@ -157,12 +174,40 @@ export class InputSystem {
     };
   }
 
+  /**
+   * Fixed-step action sampling for TPS. A press/release entirely between two
+   * simulation ticks still produces one edge, with the direction at press time.
+   * Held state remains live; distinct retriggers get one intervening release.
+   * Existing frame() remains a non-consuming held-state query for other modes.
+   */
+  frameForTick(): InputFrame {
+    const frame = this.frame();
+    let direction: TapDirections | undefined;
+    for (const button of ACTION_BUTTONS) {
+      const taps = this.pendingTaps.get(button);
+      if (!taps?.length) continue;
+      if (this.lastTick[button]) {
+        frame[button] = false;
+        continue;
+      }
+      const tap = taps.shift();
+      frame[button] = true;
+      direction ??= tap;
+      if (!taps.length) this.pendingTaps.delete(button);
+    }
+    if (direction) for (const button of DIRECTION_BUTTONS) frame[button] = direction[button];
+    this.lastTick = cloneInput(frame);
+    return frame;
+  }
+
   isPressed(action: InputAction): boolean {
     return (this.owners.get(action)?.size ?? 0) > 0;
   }
 
   clear(): void {
     for (const entries of this.owners.values()) entries.clear();
+    this.pendingTaps.clear();
+    this.lastTick = cloneInput(EMPTY_INPUT);
   }
 
   attachKeyboard(target: Document = document): () => void {
@@ -187,9 +232,13 @@ export class InputSystem {
       const action = keyMap[event.key.toLowerCase()];
       if (!action) return;
       event.preventDefault();
-      if (pressed) this.press(action, "keyboard");
-      else this.release(action, "keyboard");
+      const owner = `keyboard:${event.code || event.key.toLowerCase()}`;
+      if (pressed && !event.repeat) this.press(action, owner);
+      else if (!pressed) this.release(action, owner);
     };
+    this.keyboardCleanup?.();
+    const clearOnBlur = () => this.clear();
+    target.defaultView?.addEventListener("blur", clearOnBlur);
     const down = (event: KeyboardEvent) => onKey(event, true);
     const up = (event: KeyboardEvent) => onKey(event, false);
     target.addEventListener("keydown", down, { passive: false });
@@ -197,6 +246,7 @@ export class InputSystem {
     this.keyboardCleanup = () => {
       target.removeEventListener("keydown", down);
       target.removeEventListener("keyup", up);
+      target.defaultView?.removeEventListener("blur", clearOnBlur);
     };
     return this.keyboardCleanup;
   }

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { TpsFrameBudget } from "./tps-frame-budget";
+import { resetQuaterniusMotionState } from "./visual-quaternius-runtime";
+import { clearMotionReaction } from "./motion-reaction";
 import { tpsCpuStyle } from "./tps-cpu-style";
 import { AudioManager } from "./audio";
 import { EffectsManager } from "./effects";
@@ -166,6 +168,9 @@ export class TpsFightGame {
   private readonly trainingProgress = { hits: 0, sideSteps: 0, perfectEvades: 0, punishes: 0, intercepts: 0 };
   private lastTime = 0;
   private renderTime = 0;
+  // Every simulation pose receives its own monotonic timestamp, including
+  // multiple 60 Hz ticks inside a single slow display frame.
+  private motionTime = 0;
   private timerTicks = ROUND_TICKS;
   private enemyCooldown = 48;
   // Give the player a brief orientation/read window at the start of a TPS duel.
@@ -408,6 +413,7 @@ export class TpsFightGame {
 
   private step(): void {
     if (this.paused || this.finished) return;
+    this.motionTime += FIXED_STEP;
     this.tickCombatBeat();
     if (this.finishPending) {
       this.advancePendingFinish();
@@ -432,8 +438,8 @@ export class TpsFightGame {
     this.p2.updatePhysics(FIXED_STEP);
     clampToArena(this.p1.position);
     clampToArena(this.p2.position);
-    this.updateVisual(this.p1, this.p2, this.renderTime);
-    this.updateVisual(this.p2, this.p1, this.renderTime + 0.23);
+    this.updateVisual(this.p1, this.p2, this.motionTime);
+    this.updateVisual(this.p2, this.p1, this.motionTime + 0.23);
 
     const defeated = defeatedFighterForWinner(this.resultWinner, this.p1, this.p2);
     const finishWindow = advanceTpsFinishWindow(
@@ -491,8 +497,8 @@ export class TpsFightGame {
     this.separateFighters();
     clampToArena(this.p1.position);
     clampToArena(this.p2.position);
-    this.updateVisual(this.p1, this.p2, this.renderTime);
-    this.updateVisual(this.p2, this.p1, this.renderTime + 0.23);
+    this.updateVisual(this.p1, this.p2, this.motionTime);
+    this.updateVisual(this.p2, this.p1, this.motionTime + 0.23);
     this.checkFinish();
     this.publishHud(false);
   }
@@ -2162,8 +2168,12 @@ export class TpsFightGame {
     this.resetMatchRoundState();
 
     this.graphics.reset();
-    this.updateVisual(this.p1, this.p2, 0);
-    this.updateVisual(this.p2, this.p1, 0.23);
+    clearMotionReaction(this.p1);
+    clearMotionReaction(this.p2);
+    resetQuaterniusMotionState(this.p1, this.motionTime);
+    resetQuaterniusMotionState(this.p2, this.motionTime + 0.23);
+    this.updateVisual(this.p1, this.p2, this.motionTime);
+    this.updateVisual(this.p2, this.p1, this.motionTime + 0.23);
     this.resetRoundCamera();
     this.updateLockOn();
   }

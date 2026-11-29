@@ -126,7 +126,6 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
   const hair = heroMaterial(definition.colors.hair, 0.025, 0.30);
   const primary = heroMaterial(definition.colors.primary, 0.18, 0.35);
   const accent = heroMaterial(definition.colors.accent, 0.22, 0.31, 0.26);
-  const dark = heroMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x10131a), 0.26), 0.08, 0.48);
   const metal = heroMaterial(new THREE.Color(0xe9eef4).lerp(new THREE.Color(definition.colors.primary), 0.20), 0.46, 0.26);
 
   const specs: V2FollowerSpec[] = [
@@ -135,7 +134,7 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
       boneNames: ["Head", "head"],
       geometry: sculptedHairLock(0.019, 0.082, 0.018, -0.004).rotateZ(Math.PI),
       material: hair,
-      offset: [-0.052, 0.038, 0.021],
+      offset: [-0.0562, 0.038, 0.0030],
       rotation: [0.10, 0.18, -0.24],
       layer: "HAIR",
     },
@@ -144,27 +143,9 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
       boneNames: ["Head", "head"],
       geometry: sculptedHairLock(0.018, 0.078, 0.018, 0.004).rotateZ(Math.PI),
       material: hair,
-      offset: [0.052, 0.040, 0.021],
+      offset: [0.0562, 0.040, 0.0030],
       rotation: [0.10, -0.18, 0.22],
       layer: "HAIR",
-    },
-    {
-      name: "ubc-kairo-v2-left-shoulder-fin",
-      boneNames: ["clavicle_l", "upperarm_l"],
-      geometry: sculptedHairLock(0.042, 0.074, 0.020, -0.010),
-      material: metal,
-      offset: [-0.032, 0.005, 0.032],
-      rotation: [0.16, 0.06, -1.06],
-      layer: "ARM",
-    },
-    {
-      name: "ubc-kairo-v2-right-shoulder-fin",
-      boneNames: ["clavicle_r", "upperarm_r"],
-      geometry: sculptedHairLock(0.040, 0.070, 0.019, 0.010),
-      material: metal,
-      offset: [0.032, 0.005, 0.032],
-      rotation: [0.16, -0.06, 1.06],
-      layer: "ARM",
     },
     {
       name: "ubc-kairo-v2-left-knuckle-cap",
@@ -183,42 +164,6 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
       offset: [0, -0.015, 0.022],
       rotation: [0.08, 0, 0],
       layer: "ARM",
-    },
-    {
-      name: "ubc-kairo-v2-left-belt-tab",
-      boneNames: ["pelvis"],
-      geometry: panelGeometry(0.032, 0.082, 0.012, 0.82, 1.0),
-      material: dark,
-      offset: [-0.080, 0.030, 0.025],
-      rotation: [0.02, -0.35, -0.12],
-      layer: "WAIST",
-    },
-    {
-      name: "ubc-kairo-v2-right-belt-tab",
-      boneNames: ["pelvis"],
-      geometry: panelGeometry(0.032, 0.070, 0.012, 0.82, 1.0),
-      material: dark,
-      offset: [0.080, 0.035, 0.025],
-      rotation: [0.02, 0.35, 0.12],
-      layer: "WAIST",
-    },
-    {
-      name: "ubc-kairo-v2-left-thigh-plate",
-      boneNames: ["thigh_l"],
-      geometry: panelGeometry(0.050, 0.102, 0.013, 0.86, 1.0),
-      material: primary,
-      offset: [-0.024, -0.072, 0.046],
-      rotation: [0, -0.10, -0.03],
-      layer: "LEG",
-    },
-    {
-      name: "ubc-kairo-v2-right-thigh-plate",
-      boneNames: ["thigh_r"],
-      geometry: panelGeometry(0.050, 0.102, 0.013, 0.86, 1.0),
-      material: accent,
-      offset: [0.024, -0.072, 0.046],
-      rotation: [0, 0.10, 0.03],
-      layer: "LEG",
     },
     {
       name: "ubc-kairo-v2-left-toe-cap",
@@ -245,7 +190,6 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
   const hair = heroMaterial(definition.colors.hair, 0.02, 0.29);
   const primary = heroMaterial(definition.colors.primary, 0.15, 0.36);
   const accent = heroMaterial(definition.colors.accent, 0.20, 0.32, 0.28);
-  const light = heroMaterial(new THREE.Color(0xf1f6fb).lerp(new THREE.Color(definition.colors.primary), 0.12), 0.34, 0.31);
 
   const specs: V2FollowerSpec[] = [
     {
@@ -253,7 +197,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
       boneNames: ["Head", "head"],
       geometry: sculptedHairLock(0.017, 0.094, 0.017, -0.004).rotateZ(Math.PI),
       material: hair,
-      offset: [-0.050, 0.031, 0.025],
+      offset: [-0.0540, 0.031, 0.0070],
       rotation: [0.08, 0.16, -0.20],
       layer: "HAIR",
     },
@@ -262,7 +206,7 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
       boneNames: ["Head", "head"],
       geometry: sculptedHairLock(0.017, 0.088, 0.017, 0.004).rotateZ(Math.PI),
       material: hair,
-      offset: [0.050, 0.034, 0.025],
+      offset: [0.0540, 0.034, 0.0070],
       rotation: [0.08, -0.16, 0.18],
       layer: "HAIR",
     },
@@ -274,60 +218,6 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
       offset: [-0.006, -0.070, -0.146],
       rotation: [0.86, 0.08, -0.08],
       layer: "HAIR",
-    },
-    {
-      name: "ubc-sera-v2-left-shoulder-wing",
-      boneNames: ["clavicle_l", "upperarm_l"],
-      geometry: sculptedHairLock(0.034, 0.064, 0.018, -0.009),
-      material: light,
-      offset: [-0.028, 0.005, 0.030],
-      rotation: [0.16, 0.05, -1.02],
-      layer: "ARM",
-    },
-    {
-      name: "ubc-sera-v2-right-shoulder-wing",
-      boneNames: ["clavicle_r", "upperarm_r"],
-      geometry: sculptedHairLock(0.031, 0.057, 0.017, 0.009),
-      material: primary,
-      offset: [0.028, 0.007, 0.030],
-      rotation: [0.16, -0.05, 1.02],
-      layer: "ARM",
-    },
-    {
-      name: "ubc-sera-v2-left-waist-sash",
-      boneNames: ["pelvis"],
-      geometry: panelGeometry(0.038, 0.118, 0.012, 0.78, 1.0),
-      material: primary,
-      offset: [-0.073, 0.005, 0.033],
-      rotation: [0.04, -0.44, -0.16],
-      layer: "WAIST",
-    },
-    {
-      name: "ubc-sera-v2-right-waist-tab",
-      boneNames: ["pelvis"],
-      geometry: panelGeometry(0.032, 0.068, 0.012, 0.82, 1.0),
-      material: light,
-      offset: [0.073, 0.030, 0.031],
-      rotation: [0.02, 0.42, 0.12],
-      layer: "WAIST",
-    },
-    {
-      name: "ubc-sera-v2-left-thigh-panel",
-      boneNames: ["thigh_l"],
-      geometry: panelGeometry(0.042, 0.096, 0.012, 0.82, 1.0),
-      material: primary,
-      offset: [-0.023, -0.070, 0.043],
-      rotation: [0, -0.11, -0.03],
-      layer: "LEG",
-    },
-    {
-      name: "ubc-sera-v2-right-thigh-panel",
-      boneNames: ["thigh_r"],
-      geometry: panelGeometry(0.042, 0.096, 0.012, 0.82, 1.0),
-      material: light,
-      offset: [0.023, -0.070, 0.043],
-      rotation: [0, 0.11, 0.03],
-      layer: "LEG",
     },
     {
       name: "ubc-sera-v2-left-toe-cap",

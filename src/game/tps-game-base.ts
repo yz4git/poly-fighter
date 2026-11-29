@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { TpsFrameBudget } from "./tps-frame-budget";
 import { AudioManager } from "./audio";
 import { EffectsManager } from "./effects";
 import { fighterDnaForName, type FighterDna } from "./fighter-dna";
@@ -146,6 +147,7 @@ export class TpsFightGame {
   private readonly mount: HTMLElement;
   private readonly options: TpsFightGameOptions;
   private readonly clock = new FixedStepClock(FIXED_STEP);
+  private readonly frameBudget = new TpsFrameBudget();
   private readonly arenaDisposables: Array<THREE.BufferGeometry | THREE.Material>;
   private readonly lockRing: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
   private readonly lockStem: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
@@ -268,8 +270,8 @@ export class TpsFightGame {
     window.addEventListener("orientationchange", this.resize);
 
     this.visibilityHandler = () => {
-      if (!document.hidden) return;
       this.clock.reset();
+      this.frameBudget.reset();
       this.lastTime = performance.now();
       this.playerStepAttackQueued = false;
       this.input.clear();
@@ -294,18 +296,36 @@ export class TpsFightGame {
   }
 
   interact(): void { void this.audio.resume(); }
-  press(action: InputAction, owner: number | string): void { this.interact(); this.input.press(action, owner); }
+  press(action: InputAction, owner: number | string): void {
+    if (this.paused || document.hidden || this.finished || this.finishPending) return;
+    this.interact(); this.input.press(action, owner);
+  }
   release(action: InputAction, owner: number | string): void { this.input.release(action, owner); }
   releaseOwner(owner: number | string): void { this.input.releaseOwner(owner); }
-  pause(): void { this.paused = true; this.playerStepAttackQueued = false; this.input.clear(); }
-  resume(): void { this.paused = false; this.lastTime = performance.now(); }
+  pause(): void {
+    this.paused = true;
+    this.playerStepAttackQueued = false;
+    this.clock.reset();
+    this.frameBudget.reset();
+    this.input.clear();
+  }
+  resume(): void {
+    this.input.clear();
+    this.clock.reset();
+    this.frameBudget.reset();
+    this.lastTime = performance.now();
+    this.paused = false;
+  }
 
   updateSettings(patch: Parameters<SettingsManager["update"]>[0]): void {
+    const previous = this.settings.get();
     const settings = this.settings.update(patch);
     this.audio.setEnabled(settings.audio);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tpsPixelRatioCap(settings.quality)));
-    this.resize();
-    this.graphics.setQuality(settings.quality);
+    if (previous.quality !== settings.quality || patch.quality !== undefined) {
+      this.frameBudget.reset(true);
+      this.applyRenderScale();
+      this.graphics.setQuality(settings.quality);
+    }
   }
 
   start(): void {
@@ -324,6 +344,13 @@ export class TpsFightGame {
     this.publishHud(true);
   }
 
+  private applyRenderScale(): void {
+    const quality = this.settings.get().quality;
+    const cap = Math.min(window.devicePixelRatio || 1, tpsPixelRatioCap(quality));
+    this.renderer.setPixelRatio(cap * this.frameBudget.scale);
+    this.renderer.domElement.dataset.renderScale = this.frameBudget.scale.toFixed(3);
+  }
+
   private resize = (): void => {
     const width = Math.max(1, this.mount.clientWidth || window.innerWidth);
     const height = Math.max(1, this.mount.clientHeight || window.innerHeight);
@@ -339,8 +366,15 @@ export class TpsFightGame {
   private loop = (now: number): void => {
     if (!this.running || this.runtimeFailureReported) return;
     try {
-      const elapsed = Math.min(0.2, Math.max(0, (now - this.lastTime) / 1000));
+      const frameMs = now - this.lastTime;
       this.lastTime = now;
+      if (document.hidden || this.paused) {
+        this.raf = window.requestAnimationFrame(this.loop);
+        return;
+      }
+      // Returning from a suspended tab must not run a burst of combat ticks.
+      const elapsed = frameMs > 250 ? 0 : Math.min(0.2, Math.max(0, frameMs / 1000));
+      if (frameMs > 250) this.clock.reset();
       this.clock.advance(elapsed, () => this.step());
       this.renderTime += elapsed;
       this.effects.update(elapsed);
@@ -348,6 +382,19 @@ export class TpsFightGame {
       this.updateCamera(Math.max(0.001, elapsed));
       this.updateLockOn();
       this.renderer.render(this.scene, this.camera);
+      // Record observed frame pacing, not an invented device benchmark.
+      // Only the default mobile quality adapts; explicit LOW/HIGH stay fixed.
+      const adaptive = this.settings.get().quality === "NORMAL"
+        && (navigator.maxTouchPoints ?? 0) > 0;
+      const report = this.frameBudget.sample(frameMs, adaptive);
+      if (report) {
+        const data = this.renderer.domElement.dataset;
+        data.frameMs = report.averageMs.toFixed(2);
+        data.slowFrameFraction = report.slowFraction.toFixed(3);
+        data.drawCalls = String(this.renderer.info.render.calls);
+        data.triangles = String(this.renderer.info.render.triangles);
+        if (report.changed) this.applyRenderScale();
+      }
       this.raf = window.requestAnimationFrame(this.loop);
     } catch (error) {
       this.runtimeFailureReported = true;
@@ -421,7 +468,8 @@ export class TpsFightGame {
       if (frames > 0 && fighter.hitStop <= 0) data.tpsThrowBreakPoseTicks = frames - 1;
       if (Number(data.tpsThrowBreakPoseTicks ?? 0) <= 0) data.tpsThrowBreakRole = null;
     }
-    const input = this.input.frame();
+    this.input.pollGamepad();
+    const input = this.input.frameForTick();
     this.updatePlayer(input);
     this.updateEnemy();
     this.updateCpuGuardRead();

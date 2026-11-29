@@ -60,6 +60,25 @@ combat, AI counterplay and touch layout remain the baseline.
 - All new art is original procedural code in tps-arena-surface.ts. Character meshes and
   animation clips are unchanged in this stage.
 
+## Stage 4 — locomotion, foot planting and pose continuity
+- TPS visual updates now use a distinct monotonic 60 Hz pose timestamp for every
+  simulation step, including multiple catch-up ticks per display frame. Rendering
+  and camera FX keep their separate render clock. Rematches clear imported mixer,
+  gait, planting, transition history and reaction residue.
+- Imported TPS pose history and walk foot locking now happen after final root yaw
+  and host presentation layers, rather than before the CPU's final turn. Non-TPS
+  callers retain the previous pipeline. Authored attack support legs remain untouched.
+- Gait phase follows a continuously blended effective stride and uses a single
+  smoothed heading, instead of sector-snapped stride with an independent heading.
+- Bake bounded pelvis support-foot transfer, trunk counterrotation, guarded arm
+  rhythm and posture into all eight directional locomotion clips. The clip-cache
+  key distinguishes the new authored locomotion. Existing strike/throw clips and
+  the gameplay-tick contact timeline are not rewritten.
+- Four regression cases cover gait continuity, weight-transfer curves, separate
+  fixed-tick pose timestamps and the preserved strike contact/overtravel contract.
+  The timestamp test exercises the clock contract, not a browser replay. Actual
+  foot drift, pose quality and device frame pacing still need rendered audits.
+
 ## Regression gates
 - npm run test:rules (including tests/tps-input-frame-budget.test.ts).
 - npm run lint; npm run build; npm run test:ci:postbuild.

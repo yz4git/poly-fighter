@@ -224,9 +224,16 @@ function VirtualPad({
 }
 
 function HealthBar({ value, reverse = false }: { value: number; reverse?: boolean }) {
+  const health = Math.max(0, Math.min(100, value));
+  const width = `${health}%`;
   return (
-    <div className={`health-track ${reverse ? "reverse" : ""}`}>
-      <div className="health-fill" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    <div className={`health-track ${reverse ? "reverse" : ""}`} role="meter"
+      aria-label={reverse ? "Opponent health" : "Player health"}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(health)}>
+      <div className="health-layers">
+        <div className="health-damage-trail" style={{ width }} />
+        <div className="health-fill" style={{ width }} />
+      </div>
     </div>
   );
 }
@@ -612,7 +619,16 @@ export default function Home() {
             </div>
           )}
           <button type="button" className="pause-button tps-pause-button" aria-label={paused ? "Resume" : "Pause"} onClick={() => { const next = !paused; setPaused(next); if (next) gameRef.current?.pause(); else gameRef.current?.resume(); }}> {paused ? "▶" : "Ⅱ"} </button>
-          <section className="touch-controls" aria-label="Touch controls">
+          {paused && (
+            <section className="tps-pause-overlay" aria-label="Paused">
+              <div className="tps-pause-card">
+                <strong>PAUSED</strong>
+                <button type="button" className="primary-button compact" onClick={() => { setPaused(false); gameRef.current?.resume(); }}>RESUME</button>
+                <button type="button" className="ghost-button" onClick={backToTitle}>RETURN TO TITLE</button>
+              </div>
+            </section>
+          )}
+          <section className="touch-controls" aria-label="Touch controls" hidden={paused}>
             <VirtualPad gameRef={gameRef} paused={paused} />
             <div className="action-buttons tps-two-button-actions">
               {pressableAction(gameRef, "guard", "Step", tpsGuarding ? (tpsLowGuarding ? "LOW GUARD" : "GUARD") : tpsIncoming ? "STEP NOW" : tpsWindup ? "READY" : "STEP", "guard tps-step-action " + (tpsIncoming ? "tps-threat-action" : tpsWindup ? "tps-windup-action" : ""))}

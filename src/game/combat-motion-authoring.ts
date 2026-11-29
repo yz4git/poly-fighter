@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { combatFootCycle, combatStride, LOCOMOTION_DIRECTIONS, smoothMotion } from "./combat-motion-clock";
+import { combatFootCycle, combatStride, LOCOMOTION_DIRECTIONS, smoothMotion, sampleCombatLocomotionBody } from "./combat-motion-clock";
 import { isKineticPunch, punchStrikeSide, samplePunchKineticChain } from "./combat-punch-kinetics";
 import { sampleKickKineticChain } from "./combat-kinetic-chain";
 import { motionDnaForFighter } from "./motion-profile";
@@ -76,7 +76,7 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
   // imported punches/kicks after a later asset pack becomes available.
   const sourceSignature = [...sourceClips].map(([name, clip]) =>
     `${name}@${clip.duration.toFixed(4)}:${clip.tracks.length}`).sort().join("|");
-  const key = `${REFERENCE_KICK_VERSION}:${VIDEO_CHOREOGRAPHY_VERSION}:${MOTIONBRICKS_FULLBODY_FORCE_VERSION}:${definition.name}:${definition.archetype}:${sourceSignature}`;
+  const key = `LOCOMOTION_WEIGHT_TRANSFER_V1:${REFERENCE_KICK_VERSION}:${VIDEO_CHOREOGRAPHY_VERSION}:${MOTIONBRICKS_FULLBODY_FORCE_VERSION}:${definition.name}:${definition.archetype}:${sourceSignature}`;
   const cached = clipCache.get(key);
   if (cached) return new Map(cached);
   const rig = cloneSkeleton(target) as THREE.Group;
@@ -204,11 +204,11 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
     author(`CM_Move_${direction}`, 1, u => {
       const l = combatFootCycle(u), r = combatFootCycle(u + .5);
       const stride = combatStride(speed, dx);
+      const { guardCounter, ...weightTransfer } = sampleCombatLocomotionBody(u, dx, dz, speed);
       body({
-        drop: -.04 - .008 * Math.cos(u * Math.PI * 4),
-        forward: dz * .005,
-        yaw: Math.sin(u * Math.PI * 2) * .045,
-        roll: -dx * .035,
+        ...weightTransfer,
+        leftHand: [guardHands.l[0], guardHands.l[1] + guardCounter, guardHands.l[2] - guardCounter],
+        rightHand: [guardHands.r[0], guardHands.r[1] - guardCounter, guardHands.r[2] + guardCounter],
         leftFoot: [-width + dx * l.travel * stride, l.lift * .045, .065 + dz * l.travel * stride],
         rightFoot: [width + dx * r.travel * stride, r.lift * .045, -.070 + dz * r.travel * stride],
       });

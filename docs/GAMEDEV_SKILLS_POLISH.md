@@ -40,6 +40,26 @@ combat, AI counterplay and touch layout remain the baseline.
   lifecycle) in tests/tps-cpu-style.test.ts. Runtime balance and visual quality still require
   CI artifacts and real device playtesting.
 
+## Stage 3 — arena art and lighting
+- create-game-assets / threejs-materials-lighting: retain a dark sci-fi sports arena, use
+  navy brushed panel surfaces, restrained brass service markers and warm-neutral key /
+  cool rim lighting. Preserve the radius, camera and character rig.
+- Original deterministic 512x512 sRGB albedo (mipmaps, linear filtering) is generated
+  at scene construction; no external asset or network request. Standard material replaces
+  the floor's clearcoat. The floor owns and disposes its map.
+- Add a platform skirt, lower service apron, 32 perimeter fixtures and a distant industrial
+  skyline. Batch repeated fixtures, towers, window bands, original horizon pillars/beacons
+  and radial lines. Arena-factory static renderables go from 42 to 14 by object count
+  (not measured GPU draw calls). All opaque props stay beyond the floor or below it.
+- Original 64x64 alpha contact mask replaces hard discs; shadow opacity and spread depend
+  on actual airborne height rather than an arbitrary pulse. No additional shadow pass.
+- Atmosphere allocation covers HIGH from initialization; quality changes control draw range.
+  Preserve ACES tone mapping, no full-screen postprocessing or new dynamic lights.
+- Three regression tests cover texture determinism/color space, soft shadow falloff,
+  instanced placement and disposal. Visual approval and device profiling are pending.
+- All new art is original procedural code in tps-arena-surface.ts. Character meshes and
+  animation clips are unchanged in this stage.
+
 ## Regression gates
 - npm run test:rules (including tests/tps-input-frame-budget.test.ts).
 - npm run lint; npm run build; npm run test:ci:postbuild.

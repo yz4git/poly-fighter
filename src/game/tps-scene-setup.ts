@@ -38,8 +38,8 @@ export function createTpsSceneSetup(input: {
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x030b16);
-  scene.fog = new THREE.FogExp2(0x030b16, 0.032);
+  scene.background = new THREE.Color(0x071321);
+  scene.fog = new THREE.FogExp2(0x071321, 0.039);
 
   const camera = new THREE.PerspectiveCamera(47, 1, 0.1, 80);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -52,10 +52,16 @@ export function createTpsSceneSetup(input: {
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tpsPixelRatioCap(input.quality)));
 
-  const hemi = new THREE.HemisphereLight(0xaedcff, 0x07101d, 2.35);
-  const key = new THREE.DirectionalLight(0xffffff, 3.8);
+  // Neutral-warm key preserves faces and material colors. Cooler fill and
+  // edge lighting separate the fighters from the lower-value set.
+  // Same light count as the previous rig, no shadow-map or postprocess pass.
+  const hemi = new THREE.HemisphereLight(0xc6d9ef, 0x172234, 1.65);
+  hemi.name = "tps-studio-fill";
+  const key = new THREE.DirectionalLight(0xfff1df, 3.25);
+  key.name = "tps-warm-key";
   key.position.set(-4, 9, 5);
-  const rim = new THREE.DirectionalLight(0x42c9ff, 2.8);
+  const rim = new THREE.DirectionalLight(0x71c8ff, 2.35);
+  rim.name = "tps-cool-rim";
   rim.position.set(5, 4, -6);
   scene.add(hemi, key, rim);
 

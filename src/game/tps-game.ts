@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { tpsCpuStyle, tpsCpuEdgeSteering } from "./tps-cpu-style";
+import { TPS_ARENA_RADIUS } from "./tps-arena-factory";
 import { TpsFightGame as CoreTpsFightGame } from "./tps-game-base";
 import type { FighterRuntime } from "./fighter";
 import { resolveContextAttack, type FighterDna } from "./fighter-dna";
@@ -740,7 +742,7 @@ prototype.updateEnemy = function updateEnemy(): void {
     : game.enemyTactic === "BAIT"
       ? 2.55
       : 2.08;
-  const distanceError = distance - desiredDistance;
+  const distanceError = distance - (desiredDistance + tpsCpuStyle(game.p2Dna.id).spacing);
   const movement = new THREE.Vector3();
   const directorIntent = game.p2.visual.root.userData.tpsCpuDirectorIntent as string | undefined;
 
@@ -763,7 +765,9 @@ prototype.updateEnemy = function updateEnemy(): void {
     return;
   }
 
-  movement.normalize();
+  const steered = tpsCpuEdgeSteering(beforePosition.x, beforePosition.z, movement.x, movement.z, TPS_ARENA_RADIUS - .72, game.enemyOrbitSign);
+  movement.set(steered.x, 0, steered.z).normalize();
+  game.p2.visual.root.userData.tpsCpuEdgeSteering = steered.corrected;
   const baseSpeed = (game.p2.definition.archetype === "SPEED" ? 3.45 : 2.95) * game.p2Dna.moveSpeedScale;
   const difficultySpeed = game.difficulty === "HARD" ? 1.08 : game.difficulty === "EASY" ? 0.9 : 1;
   game.p2.position.addScaledVector(movement, FIXED_STEP * baseSpeed * difficultySpeed);
@@ -842,7 +846,17 @@ prototype.resolveAttack = function resolveAttack(
   }
 
   const impactPosition = attacker.position.clone().lerp(defender.position, 0.55);
-  impactPosition.y = move.hitLevel === "LOW" ? 0.55 : move.reactionTarget === "HEAD" ? 1.85 : 1.35;
+  const impactData = attacker.visual.root.userData;
+  const recorded = impactData.tpsImpactPairContact;
+  // Reuse the core contact event rather than inventing a second height for
+  // the same hit. Guard, launcher and airborne effects share this origin.
+  if (impactData.tpsImpactPairTick === game.simulationTicks
+    && impactData.tpsImpactPairMove === move.id && Array.isArray(recorded)
+    && recorded.length === 3 && recorded.every(Number.isFinite)) {
+    impactPosition.set(recorded[0], recorded[1], recorded[2]);
+  } else {
+    impactPosition.y = move.hitLevel === "LOW" ? 0.55 : move.reactionTarget === "HEAD" ? 1.85 : 1.35;
+  }
   const event: HitEvent = {
     attacker: attacker.id,
     defender: defender.id,
@@ -892,20 +906,21 @@ prototype.updateCamera = function updateCamera(delta: number): void {
   const game = extended(this as unknown as TpsFightGame);
   const director = hype(game);
   director.choreography(game.p1, game.p2, game.camera, delta);
-  director.update(game.camera, delta);
+  const motionEnabled = game.cameraMotionEnabled();
+  director.update(game.camera, delta, motionEnabled);
   // Keep the iPhone shoulder view intimate without changing the audited orbit.
   // 49° is only a modest crop from the previous 52° compact-landscape lens,
   // while desktop remains at the established 47° framing.
-  const baseFov = game.camera.aspect < 2.4 ? 49 : 47;
+  const baseFov = game.camera.aspect < 2.4 && game.camera.aspect > 1 ? 49 : 47;
   if ((game.__finalImpactSeconds ?? 0) > 0) {
     game.__finalImpactSeconds = Math.max(0, (game.__finalImpactSeconds ?? 0) - delta);
     const factor = THREE.MathUtils.clamp((game.__finalImpactSeconds ?? 0) / 0.68, 0, 1);
-    const targetFov = baseFov - factor * 3.2;
-    game.camera.fov = THREE.MathUtils.lerp(game.camera.fov, targetFov, Math.min(1, delta * 16));
+    const targetFov = baseFov - (motionEnabled ? factor * 3.2 : 0);
+    game.camera.fov = THREE.MathUtils.lerp(game.camera.fov, targetFov, 1 - Math.exp(-16 * delta));
     game.camera.userData.tpsFinalImpactFactor = factor;
     game.camera.userData.tpsFinalImpactStage = factor > 0.55 ? "HOLD" : factor > 0.12 ? "RELEASE" : "SETTLE";
   } else {
-    game.camera.fov = THREE.MathUtils.lerp(game.camera.fov, baseFov, Math.min(1, delta * 9));
+    // The hype director owns ordinary impact FOV; do not cancel its zoom a second time.
     game.camera.userData.tpsFinalImpactFactor = 0;
     game.camera.userData.tpsFinalImpactStage = null;
   }

@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { TpsFrameBudget } from "./tps-frame-budget";
+import { resetQuaterniusMotionState } from "./visual-quaternius-runtime";
+import { clearMotionReaction } from "./motion-reaction";
+import { tpsCpuStyle } from "./tps-cpu-style";
 import { AudioManager } from "./audio";
 import { EffectsManager } from "./effects";
 import { fighterDnaForName, type FighterDna } from "./fighter-dna";
@@ -146,6 +150,8 @@ export class TpsFightGame {
   private readonly mount: HTMLElement;
   private readonly options: TpsFightGameOptions;
   private readonly clock = new FixedStepClock(FIXED_STEP);
+  private readonly frameBudget = new TpsFrameBudget();
+  private readonly reducedMotion = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced-motion: reduce)") : undefined;
   private readonly arenaDisposables: Array<THREE.BufferGeometry | THREE.Material>;
   private readonly lockRing: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
   private readonly lockStem: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
@@ -162,6 +168,9 @@ export class TpsFightGame {
   private readonly trainingProgress = { hits: 0, sideSteps: 0, perfectEvades: 0, punishes: 0, intercepts: 0 };
   private lastTime = 0;
   private renderTime = 0;
+  // Every simulation pose receives its own monotonic timestamp, including
+  // multiple 60 Hz ticks inside a single slow display frame.
+  private motionTime = 0;
   private timerTicks = ROUND_TICKS;
   private enemyCooldown = 48;
   // Give the player a brief orientation/read window at the start of a TPS duel.
@@ -268,8 +277,8 @@ export class TpsFightGame {
     window.addEventListener("orientationchange", this.resize);
 
     this.visibilityHandler = () => {
-      if (!document.hidden) return;
       this.clock.reset();
+      this.frameBudget.reset();
       this.lastTime = performance.now();
       this.playerStepAttackQueued = false;
       this.input.clear();
@@ -283,10 +292,10 @@ export class TpsFightGame {
     this.p2Dna = fighterDnaForName(this.p2.definition.name);
     this.scene.add(this.p1.visual.root, this.p2.visual.root);
     this.enemyPersona = this.p2.definition.archetype === "SPEED" ? "SKIRMISHER" : "BRAWLER";
-    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47);
+    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47, this.p2Dna.id);
 
     this.effects.onShake = (amount) => {
-      if (!this.settings.get().cameraShake) return;
+      if (!this.cameraMotionEnabled()) return;
       this.cameraImpact = Math.min(0.085, this.cameraImpact + amount * 0.55);
     };
     this.resetRound();
@@ -294,18 +303,36 @@ export class TpsFightGame {
   }
 
   interact(): void { void this.audio.resume(); }
-  press(action: InputAction, owner: number | string): void { this.interact(); this.input.press(action, owner); }
+  press(action: InputAction, owner: number | string): void {
+    if (this.paused || document.hidden || this.finished || this.finishPending) return;
+    this.interact(); this.input.press(action, owner);
+  }
   release(action: InputAction, owner: number | string): void { this.input.release(action, owner); }
   releaseOwner(owner: number | string): void { this.input.releaseOwner(owner); }
-  pause(): void { this.paused = true; this.playerStepAttackQueued = false; this.input.clear(); }
-  resume(): void { this.paused = false; this.lastTime = performance.now(); }
+  pause(): void {
+    this.paused = true;
+    this.playerStepAttackQueued = false;
+    this.clock.reset();
+    this.frameBudget.reset();
+    this.input.clear();
+  }
+  resume(): void {
+    this.input.clear();
+    this.clock.reset();
+    this.frameBudget.reset();
+    this.lastTime = performance.now();
+    this.paused = false;
+  }
 
   updateSettings(patch: Parameters<SettingsManager["update"]>[0]): void {
+    const previous = this.settings.get();
     const settings = this.settings.update(patch);
     this.audio.setEnabled(settings.audio);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tpsPixelRatioCap(settings.quality)));
-    this.resize();
-    this.graphics.setQuality(settings.quality);
+    if (previous.quality !== settings.quality || patch.quality !== undefined) {
+      this.frameBudget.reset(true);
+      this.applyRenderScale();
+      this.graphics.setQuality(settings.quality);
+    }
   }
 
   start(): void {
@@ -324,6 +351,13 @@ export class TpsFightGame {
     this.publishHud(true);
   }
 
+  private applyRenderScale(): void {
+    const quality = this.settings.get().quality;
+    const cap = Math.min(window.devicePixelRatio || 1, tpsPixelRatioCap(quality));
+    this.renderer.setPixelRatio(cap * this.frameBudget.scale);
+    this.renderer.domElement.dataset.renderScale = this.frameBudget.scale.toFixed(3);
+  }
+
   private resize = (): void => {
     const width = Math.max(1, this.mount.clientWidth || window.innerWidth);
     const height = Math.max(1, this.mount.clientHeight || window.innerHeight);
@@ -339,8 +373,18 @@ export class TpsFightGame {
   private loop = (now: number): void => {
     if (!this.running || this.runtimeFailureReported) return;
     try {
-      const elapsed = Math.min(0.2, Math.max(0, (now - this.lastTime) / 1000));
+      const frameMs = now - this.lastTime;
       this.lastTime = now;
+      if (document.hidden || this.paused) {
+        this.raf = window.requestAnimationFrame(this.loop);
+        return;
+      }
+      // Visibility/resume already discard suspension time. A visible slow
+      // GPU frame is not suspension: dropping every >250ms interval stalls
+      // gameplay entirely on software rendering or overloaded devices.
+      // Cap the supplied time to the same eight-step budget as FixedStepClock
+      // so sustained overload cannot build an unbounded catch-up queue.
+      const elapsed = Math.min(8 * FIXED_STEP, Math.max(0, frameMs / 1000));
       this.clock.advance(elapsed, () => this.step());
       this.renderTime += elapsed;
       this.effects.update(elapsed);
@@ -348,6 +392,19 @@ export class TpsFightGame {
       this.updateCamera(Math.max(0.001, elapsed));
       this.updateLockOn();
       this.renderer.render(this.scene, this.camera);
+      // Record observed frame pacing, not an invented device benchmark.
+      // Only the default mobile quality adapts; explicit LOW/HIGH stay fixed.
+      const adaptive = this.settings.get().quality === "NORMAL"
+        && (navigator.maxTouchPoints ?? 0) > 0;
+      const report = this.frameBudget.sample(frameMs, adaptive);
+      if (report) {
+        const data = this.renderer.domElement.dataset;
+        data.frameMs = report.averageMs.toFixed(2);
+        data.slowFrameFraction = report.slowFraction.toFixed(3);
+        data.drawCalls = String(this.renderer.info.render.calls);
+        data.triangles = String(this.renderer.info.render.triangles);
+        if (report.changed) this.applyRenderScale();
+      }
       this.raf = window.requestAnimationFrame(this.loop);
     } catch (error) {
       this.runtimeFailureReported = true;
@@ -359,6 +416,7 @@ export class TpsFightGame {
 
   private step(): void {
     if (this.paused || this.finished) return;
+    this.motionTime += FIXED_STEP;
     this.tickCombatBeat();
     if (this.finishPending) {
       this.advancePendingFinish();
@@ -383,8 +441,8 @@ export class TpsFightGame {
     this.p2.updatePhysics(FIXED_STEP);
     clampToArena(this.p1.position);
     clampToArena(this.p2.position);
-    this.updateVisual(this.p1, this.p2, this.renderTime);
-    this.updateVisual(this.p2, this.p1, this.renderTime + 0.23);
+    this.updateVisual(this.p1, this.p2, this.motionTime);
+    this.updateVisual(this.p2, this.p1, this.motionTime + 0.23);
 
     const defeated = defeatedFighterForWinner(this.resultWinner, this.p1, this.p2);
     const finishWindow = advanceTpsFinishWindow(
@@ -421,7 +479,8 @@ export class TpsFightGame {
       if (frames > 0 && fighter.hitStop <= 0) data.tpsThrowBreakPoseTicks = frames - 1;
       if (Number(data.tpsThrowBreakPoseTicks ?? 0) <= 0) data.tpsThrowBreakRole = null;
     }
-    const input = this.input.frame();
+    this.input.pollGamepad();
+    const input = this.input.frameForTick();
     this.updatePlayer(input);
     this.updateEnemy();
     this.updateCpuGuardRead();
@@ -441,8 +500,8 @@ export class TpsFightGame {
     this.separateFighters();
     clampToArena(this.p1.position);
     clampToArena(this.p2.position);
-    this.updateVisual(this.p1, this.p2, this.renderTime);
-    this.updateVisual(this.p2, this.p1, this.renderTime + 0.23);
+    this.updateVisual(this.p1, this.p2, this.motionTime);
+    this.updateVisual(this.p2, this.p1, this.motionTime + 0.23);
     this.checkFinish();
     this.publishHud(false);
   }
@@ -1311,6 +1370,7 @@ export class TpsFightGame {
     rootData.tpsCpuDirectorTelegraphTicks = this.enemyDirectorTelegraphTicks;
     rootData.tpsCpuDirectorMove = moveId;
     rootData.tpsCpuPersona = this.enemyPersona;
+    rootData.tpsCpuStyle = tpsCpuStyle(this.p2Dna.id).label;
     rootData.tpsCpuAdaptation = this.enemyAdaptation;
   }
 
@@ -1989,7 +2049,12 @@ export class TpsFightGame {
     this.camera.lookAt(this.cameraLookTarget);
   }
 
+  cameraMotionEnabled(): boolean {
+    return this.settings.get().cameraShake && !this.reducedMotion?.matches;
+  }
+
   private applyCameraImpactShake(right: THREE.Vector3, delta: number): void {
+    if (!this.cameraMotionEnabled()) { this.cameraImpact = 0; return; }
     if (this.cameraImpact <= 0.001) return;
 
     const impact = this.cameraImpact;
@@ -2106,8 +2171,12 @@ export class TpsFightGame {
     this.resetMatchRoundState();
 
     this.graphics.reset();
-    this.updateVisual(this.p1, this.p2, 0);
-    this.updateVisual(this.p2, this.p1, 0.23);
+    clearMotionReaction(this.p1);
+    clearMotionReaction(this.p2);
+    resetQuaterniusMotionState(this.p1, this.motionTime);
+    resetQuaterniusMotionState(this.p2, this.motionTime + 0.23);
+    this.updateVisual(this.p1, this.p2, this.motionTime);
+    this.updateVisual(this.p2, this.p1, this.motionTime + 0.23);
     this.resetRoundCamera();
     this.updateLockOn();
   }
@@ -2162,7 +2231,7 @@ export class TpsFightGame {
     this.enemyTactic = "ORBIT";
     this.enemyTacticTicks = 0;
     this.enemyOrbitSign = 1;
-    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47);
+    this.enemyFunDirector = new CpuFunDirector(this.difficulty, 47, this.p2Dna.id);
     this.enemyLastStrikeReadMode = "UNSEEN";
     this.enemyFeintCandidateSerial = 0;
     this.enemyFeintPending = false;

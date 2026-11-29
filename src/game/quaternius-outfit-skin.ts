@@ -183,6 +183,19 @@ function prepareOutfitMaterial(mesh: THREE.Mesh, material: THREE.Material): bool
   return true;
 }
 
+/** SkeletonUtils clones bones but shares geometry. Never repaint the cached
+ * source or another fighter using the same body type. */
+export function setInstanceOutfitColors(mesh: THREE.Mesh, colors: Float32Array): void {
+  if (colors.length !== mesh.geometry.getAttribute("position").count * 3) {
+    throw new Error("Outfit color count does not match geometry");
+  }
+  if (!mesh.userData.instanceOutfitGeometry) {
+    mesh.geometry = mesh.geometry.clone();
+    mesh.userData.instanceOutfitGeometry = true;
+  }
+  mesh.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+}
+
 function applyWeightedOutfitColors(
   mesh: THREE.SkinnedMesh,
   definition: FighterDefinition,
@@ -267,8 +280,8 @@ function applyWeightedOutfitColors(
     else clothingVertices += 1;
   }
 
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geometry.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
+  setInstanceOutfitColors(mesh, colors);
+  mesh.geometry.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitMaterialCount = outfitMaterials;
   return { vertices: position.count, skinVertices, hairVertices, clothingVertices, outfitMaterials };

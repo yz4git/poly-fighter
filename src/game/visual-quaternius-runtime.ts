@@ -8,7 +8,7 @@ import type { FighterDefinition, FighterState } from "./types";
 import { getVisualContactPoint, type FighterVisual } from "./visual";
 import { createCombatMotionLibrary, solveCombatLimb } from "./combat-motion-authoring";
 import { VIDEO_CHOREOGRAPHY_VERSION, VIDEO_STRIKE_CLIPS } from "./video-demo-choreography";
-import { COMBAT_MOTION_VERSION, combatFootCycle, combatStride, LOCOMOTION_DIRECTIONS, locomotionDirection, approachLocomotionHeading, locomotionBlendAtHeading } from "./combat-motion-clock";
+import { COMBAT_MOTION_VERSION, combatFootCycle, blendedCombatStride, LOCOMOTION_DIRECTIONS, locomotionDirection, approachLocomotionHeading, locomotionBlendAtHeading } from "./combat-motion-clock";
 import { sampleCombatMotionTimeline } from "./combat-motion-timeline";
 import { REFERENCE_KICK_VERSION } from "./reference-kick-choreography";
 import { planCombatMotionHandoff, type CombatMotionHandoffMode } from "./combat-motion-handoff";
@@ -89,6 +89,7 @@ type QuaterniusRuntime = {
   lastMoveTick: number;
   lastReactionSerial: number;
   ownedMaterials: THREE.Material[];
+  sharedGeometries: Set<THREE.BufferGeometry>;
   bodyType: QuaterniusBodyType;
   modelUrl: string;
   lastPosition: THREE.Vector3 | null;
@@ -110,6 +111,7 @@ type QuaterniusRuntime = {
   poseHistory: Map<string, InertialPoseSample>;
   plantedFeet: { l: THREE.Vector3 | null; r: THREE.Vector3 | null };
   finalTime: number;
+  pendingPoseDelta: number;
 };
 
 const CONTINUOUS_WALK_CLIP = "CM_Move_BLEND";
@@ -238,9 +240,10 @@ function cloneAndStyleModel(
   visual: FighterVisual,
   definition: FighterDefinition,
   bodyType: QuaterniusBodyType,
-): Pick<QuaterniusRuntime, "host" | "model" | "bones" | "ownedMaterials"> {
+): Pick<QuaterniusRuntime, "host" | "model" | "bones" | "ownedMaterials" | "sharedGeometries"> {
   const model = cloneSkeleton(source) as THREE.Group;
   const ownedMaterials: THREE.Material[] = [];
+  const sharedGeometries = new Set<THREE.BufferGeometry>();
   model.updateMatrixWorld(true);
   const sourceBounds = new THREE.Box3().setFromObject(model);
   const size = sourceBounds.getSize(new THREE.Vector3());
@@ -250,6 +253,7 @@ function cloneAndStyleModel(
   model.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
+    sharedGeometries.add(mesh.geometry);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -268,7 +272,7 @@ function cloneAndStyleModel(
   host.add(model);
   visual.root.add(host);
 
-  return { host, model, bones: nodeMap(model), ownedMaterials };
+  return { host, model, bones: nodeMap(model), ownedMaterials, sharedGeometries };
 }
 
 function setWorldQuaternion(object: THREE.Object3D, desiredWorld: THREE.Quaternion): void {
@@ -513,9 +517,13 @@ function observeMotion(runtime: QuaterniusRuntime, fighter: FighterRuntime, delt
       runtime.motionX = step.dot(right);
       runtime.motionZ = step.dot(forward);
       const stature = fighter.visual.root.scale.x;
-      const sector = LOCOMOTION_DIRECTIONS.indexOf(locomotionDirection(runtime.motionX, runtime.motionZ));
-      const stride = combatStride(fighter.definition.archetype === "SPEED", Math.sin(sector * Math.PI / 4));
+      runtime.walkHeading = approachLocomotionHeading(
+        runtime.lastState === "WALK" ? runtime.walkHeading : null,
+        runtime.motionX, runtime.motionZ, delta,
+      );
+      const stride = blendedCombatStride(fighter.definition.archetype === "SPEED", runtime.walkHeading);
       runtime.gaitPhase = (runtime.gaitPhase + step.length() * .62 / Math.max(.1, stature * stride)) % 1;
+      runtime.host.userData.combatMotionEffectiveStride = stride;
     }
   }
   runtime.lastPosition = fighter.position.clone();
@@ -669,7 +677,6 @@ function playClip(runtime: QuaterniusRuntime, name: string, loop: boolean, speed
   runtime.mixer.stopAllAction();
   runtime.activeWalkDirections.clear();
   if (blendedWalk) {
-    runtime.walkHeading = null;
     runtime.currentClip = CONTINUOUS_WALK_CLIP;
     runtime.currentAction = null;
     runtime.host.userData.quaterniusCurrentClip = CONTINUOUS_WALK_CLIP;
@@ -703,10 +710,10 @@ function advance(runtime: QuaterniusRuntime, timeSeconds: number, frozen = false
  * the stick crosses an eight-way sector boundary. No motion runs per idle bone.
  */
 function sampleContinuousWalk(runtime: QuaterniusRuntime, delta: number): void {
-  runtime.walkHeading = approachLocomotionHeading(
-    runtime.walkHeading, runtime.motionX, runtime.motionZ, delta,
-  );
+  // Heading is advanced exactly once by observeMotion, not by mixer sampling.
+  if (runtime.walkHeading === null) runtime.walkHeading = Math.atan2(runtime.motionX, runtime.motionZ);
   const blend = locomotionBlendAtHeading(runtime.walkHeading);
+  void delta;
   for (const direction of LOCOMOTION_DIRECTIONS) {
     const weight = (direction === blend.first ? blend.firstWeight : 0)
       + (direction === blend.second ? blend.secondWeight : 0);
@@ -967,7 +974,7 @@ export function installQuaterniusModelSkin(visual: FighterVisual, definition: Fi
       lastYaw: null, turnRate: 0, lastState: "", lastStateTicks: 0,
       stateDuration: 1, clock: 0, landingEnd: 0,
       transitionAge: 1, transitionDuration: .05, transitionAdaptivePending: false, handoffMode: "GENERAL", transitionPose: new Map(), poseHistory: new Map(),
-      plantedFeet: { l: null, r: null }, finalTime: -1,
+      plantedFeet: { l: null, r: null }, finalTime: -1, pendingPoseDelta: 0,
       bodyType: resources.bodyType,
       modelUrl: resources.modelUrl,
     };
@@ -1110,8 +1117,13 @@ export function updateQuaterniusModelSkin(fighter: FighterRuntime, timeSeconds: 
   // Contact locking runs on the final authored/blended walk pose, including
   // TPS. Record history only AFTER planting; otherwise walk->attack would
   // inertialize from a pose that the player never actually saw.
-  if (fighter.state === "WALK") finalizeQuaterniusModelPose(fighter, timeSeconds);
-  recordInertialPose(runtime.bones, runtime.poseHistory, motionDelta);
+  if (fighter.visual.root.userData.combatTps) {
+    // TPS final yaw and all host-level afterfeel must precede planting/history.
+    runtime.pendingPoseDelta = motionDelta;
+  } else {
+    if (fighter.state === "WALK") finalizeQuaterniusModelPose(fighter, timeSeconds);
+    recordInertialPose(runtime.bones, runtime.poseHistory, motionDelta);
+  }
 }
 
 /** Run after the final TPS yaw, never in the side-camera coordinate basis. */
@@ -1121,18 +1133,23 @@ export function finalizeQuaterniusModelPose(fighter: FighterRuntime, timeSeconds
   runtime.finalTime = timeSeconds;
   const walking = fighter.state === "WALK";
   if (!walking || fighter.hitStop > 0) {
-    if (!walking) { runtime.plantedFeet.l = null; runtime.plantedFeet.r = null; }
+    if (!walking) { runtime.plantedFeet.l = null; runtime.plantedFeet.r = null; fighter.visual.root.userData.combatMotionFootDrift = 0; fighter.visual.root.userData.combatMotionPlantedCount = 0; }
+    if (fighter.visual.root.userData.combatTps) recordInertialPose(runtime.bones, runtime.poseHistory, runtime.pendingPoseDelta);
+    runtime.pendingPoseDelta = 0;
     return;
   }
   runtime.model.updateMatrixWorld(true);
   let maxDrift = 0;
+  let plantedCount = 0;
   for (const suffix of ["l", "r"] as const) {
     const cycle = combatFootCycle(runtime.gaitPhase + (suffix === "r" ? .5 : 0));
-    const foot = runtime.bones.get(`foot_${suffix}`)!;
-    const root = runtime.bones.get(`thigh_${suffix}`)!;
-    const knee = runtime.bones.get(`calf_${suffix}`)!;
+    const foot = runtime.bones.get(`foot_${suffix}`);
+    const root = runtime.bones.get(`thigh_${suffix}`);
+    const knee = runtime.bones.get(`calf_${suffix}`);
+    if (!foot || !root || !knee) { runtime.plantedFeet[suffix] = null; continue; }
     const current = foot.getWorldPosition(new THREE.Vector3());
     if (!cycle.planted || Math.abs(runtime.turnRate) > 2) { runtime.plantedFeet[suffix] = null; continue; }
+    plantedCount += 1;
     const anchor = runtime.plantedFeet[suffix];
     if (!anchor || anchor.distanceTo(current) > fighter.visual.root.scale.x * .08) {
       runtime.plantedFeet[suffix] = current; continue;
@@ -1146,7 +1163,43 @@ export function finalizeQuaterniusModelPose(fighter: FighterRuntime, timeSeconds
     maxDrift = Math.max(maxDrift, foot.getWorldPosition(new THREE.Vector3()).distanceTo(anchor));
   }
   fighter.visual.root.userData.combatMotionFootDrift = maxDrift;
+  fighter.visual.root.userData.combatMotionPlantedCount = plantedCount;
   runtime.model.updateMatrixWorld(true);
+  if (fighter.visual.root.userData.combatTps) recordInertialPose(runtime.bones, runtime.poseHistory, runtime.pendingPoseDelta);
+  runtime.pendingPoseDelta = 0;
+}
+
+export function resetQuaterniusMotionState(fighter: FighterRuntime, timeSeconds: number): void {
+  const runtime = runtimes.get(fighter.visual.root);
+  if (!runtime) return;
+  runtime.mixer.stopAllAction();
+  runtime.currentAction = null;
+  runtime.currentClip = "";
+  runtime.activeWalkDirections.clear();
+  runtime.walkHeading = null;
+  runtime.lastTime = timeSeconds;
+  runtime.lastPosition = null;
+  runtime.lastYaw = null;
+  runtime.turnRate = 0;
+  runtime.motionX = 0;
+  runtime.motionZ = 1;
+  runtime.gaitPhase = 0;
+  runtime.lastState = "";
+  runtime.lastStateTicks = 0;
+  runtime.lastMoveTick = -1;
+  runtime.lastReactionSerial = -1;
+  runtime.stateDuration = 1;
+  runtime.clock = 0;
+  runtime.landingEnd = 0;
+  runtime.transitionPose.clear();
+  runtime.poseHistory.clear();
+  runtime.transitionAge = 1;
+  runtime.transitionAdaptivePending = false;
+  runtime.plantedFeet.l = runtime.plantedFeet.r = null;
+  runtime.finalTime = -1;
+  runtime.pendingPoseDelta = 0;
+  fighter.visual.root.userData.combatMotionFootDrift = 0;
+  fighter.visual.root.userData.combatMotionPlantedCount = 0;
 }
 
 export function updateQuaterniusModelPreview(visual: FighterVisual, timeSeconds: number): void {
@@ -1162,8 +1215,21 @@ export function disposeQuaterniusModelSkin(visual: FighterVisual): void {
   if (!runtime) return;
   runtime.mixer.stopAllAction();
   runtime.mixer.uncacheRoot(runtime.model);
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set(runtime.ownedMaterials);
+  const skeletons = new Set<THREE.Skeleton>();
+  runtime.host.traverse(object => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!runtime.sharedGeometries.has(mesh.geometry)) geometries.add(mesh.geometry);
+    const entries = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    entries.forEach(material => materials.add(material));
+    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) skeletons.add((mesh as THREE.SkinnedMesh).skeleton);
+  });
   runtime.host.removeFromParent();
-  runtime.ownedMaterials.forEach((material) => material.dispose());
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
+  skeletons.forEach(skeleton => skeleton.dispose());
   runtimes.delete(visual.root);
 }
 

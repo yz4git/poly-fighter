@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createContactShadowMap } from "./tps-arena-surface";
 import type { FighterRuntime } from "./fighter";
 import type { HitEvent } from "./types";
 
@@ -81,8 +82,9 @@ function horizontalDirection(from: THREE.Vector3, to: THREE.Vector3): THREE.Vect
 
 export class TpsGraphicsDirector {
   readonly group = new THREE.Group();
-  private readonly shadowGeometry = new THREE.CircleGeometry(0.62, 28);
-  private readonly p1ShadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
+  private readonly shadowGeometry = new THREE.CircleGeometry(0.78, 32);
+  private readonly shadowMap = createContactShadowMap();
+  private readonly p1ShadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, map: this.shadowMap, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
   private readonly p2ShadowMaterial = this.p1ShadowMaterial.clone();
   private readonly p1Shadow = new THREE.Mesh(this.shadowGeometry, this.p1ShadowMaterial);
   private readonly p2Shadow = new THREE.Mesh(this.shadowGeometry, this.p2ShadowMaterial);
@@ -229,7 +231,7 @@ export class TpsGraphicsDirector {
     this.p2Rim.name = "tps-rim-light-p2";
     this.impactLight.name = "tps-impact-light";
 
-    const count = pointCount(quality);
+    const count = TPS_GRAPHICS_PROFILE.highAtmospherePoints;
     const positions = new Float32Array(count * 3);
     for (let index = 0; index < count; index += 1) {
       const angle = index * 2.399963229728653;
@@ -239,6 +241,7 @@ export class TpsGraphicsDirector {
       positions[index * 3 + 2] = Math.sin(angle) * radius;
     }
     this.atmosphereGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    this.atmosphereGeometry.setDrawRange(0, pointCount(quality));
     this.atmosphere = new THREE.Points(this.atmosphereGeometry, this.atmosphereMaterial);
     this.atmosphere.name = "tps-atmosphere-points";
 
@@ -339,6 +342,7 @@ export class TpsGraphicsDirector {
       this.group.add(ghost);
       this.ghosts.push({ group: ghost, material, life: 0, maxLife: 0 });
     }
+    this.setQuality(quality);
   }
 
   setQuality(quality: GraphicsQuality): void {
@@ -346,6 +350,7 @@ export class TpsGraphicsDirector {
     this.renderer.toneMappingExposure = baseExposure(quality) + this.impactExposure;
     const low = quality === "LOW";
     this.atmosphere.visible = !low;
+    this.atmosphereGeometry.setDrawRange(0, pointCount(quality));
     this.floorAccentMaterial.opacity = low ? 0.11 : 0.2;
     this.skylineMaterial.emissiveIntensity = low ? 0.42 : 0.72;
     this.skylineBeaconMaterial.opacity = low ? 0.45 : 0.72;
@@ -644,15 +649,20 @@ export class TpsGraphicsDirector {
     time: number,
   ): void {
     shadow.position.set(fighter.position.x, 0.018, fighter.position.z);
-    const airborne = fighter.state === "JUMP" || fighter.position.y > 0.08;
-    const evadeStretch = fighter.state === "SIDESTEP" ? 1.18 : 1;
-    shadow.scale.set(evadeStretch, 1, 1);
-    material.opacity = airborne ? 0.13 : 0.32 + Math.sin(time * 3.7) * 0.020;
+    const height = Math.max(0, fighter.position.y);
+    const lift = Math.min(1, height / 2.4);
+    const evadeStretch = fighter.state === "SIDESTEP" ? 1.12 : 1;
+    const spread = 1 + lift * .42;
+    shadow.scale.set(evadeStretch * spread, spread * .84, 1);
+    material.opacity = .69 * (1 - lift * .73);
+    // Contact shadow is fixed by height, not an unrelated idle pulse.
+    void time;
   }
 
   dispose(): void {
     this.group.removeFromParent();
     this.shadowGeometry.dispose();
+    this.shadowMap.dispose();
     this.p1ShadowMaterial.dispose();
     this.p2ShadowMaterial.dispose();
     this.playerGroundGeometry.dispose();

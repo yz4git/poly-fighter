@@ -182,3 +182,35 @@ export function sampleCombatMotionTimeline(
 ): CombatMotionSample {
   return sampleCombatMotionAtEvent(move, tick, authoredMotionEvents(clipName));
 }
+
+
+/** Insert the actual authored contact and exit events into the baking grid.
+ * Keep float32 timestamps distinct (Three.js tracks store float32 times).
+ * Non-strike clips keep the existing evenly spaced sample grid. */
+export function authoredBakePhases(name: string, samples: number): number[] {
+  const count = Math.max(2, Math.floor(samples));
+  const event = AUTHORED_MOTION_EVENTS[sourceOfExpandedClip(name)];
+  const phases = Array.from({ length: count }, (_, i) => i / (count - 1));
+  if (event) {
+    for (const key of [event.contact, event.contactExit]) {
+      const near = phases.findIndex(phase => Math.abs(phase - key) < 1e-6);
+      if (near >= 0) phases[near] = key;
+      else phases.push(key);
+    }
+  }
+  return phases.sort((a, b) => a - b);
+}
+
+
+/** Keep the two-hand grip at the authored contact, then release after contact.
+ * All channels settle at neutral at the boundaries of the clip. */
+export function throwMotionBeats(phase: number) {
+  const u = clamp01(phase);
+  const { contact, contactExit } = authoredMotionEvents("CM_Throw");
+  const prep = smootherstep(u / .18) * (1 - smootherstep((u - .22) / .22));
+  const grip = smootherstep((u - .20) / (contact - .20))
+    * (1 - smootherstep((u - contact) / (contactExit - contact + .13)));
+  const release = smootherstep((u - contact) / (contactExit - contact + .08))
+    * (1 - smootherstep((u - .73) / .27));
+  return { prep, grip, release };
+}

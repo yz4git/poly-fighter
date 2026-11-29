@@ -541,7 +541,7 @@ export class TpsHypeDirector {
     this.group.userData.lastComboShiftStage = stage;
   }
 
-  update(camera: THREE.PerspectiveCamera, delta: number): void {
+  update(camera: THREE.PerspectiveCamera, delta: number, motionEnabled = true): void {
     this.phase += delta;
     this.hitStreakSeconds = Math.max(0, this.hitStreakSeconds - delta);
     this.cinematicSpectacle.update(delta);
@@ -574,6 +574,19 @@ export class TpsHypeDirector {
     }
 
     const baseFov = camera.aspect < 2.4 && camera.aspect > 1 ? 49 : 47;
+    if (!motionEnabled) {
+      // Effects still animate and expire, but the camera never inherits an
+      // old impulse when the player switches camera motion back on.
+      this.cameraKick = this.cameraSide = this.cameraRoll = this.cameraShake = 0;
+      this.fovOffset = this.shotSeconds = this.impactFocusLife = 0;
+      this.group.userData.tpsCameraShotProgress = 1;
+      this.group.userData.tpsCameraShot = null;
+      if (Math.abs(camera.fov - baseFov) > .01) {
+        camera.fov = baseFov;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
     if (Math.abs(this.fovOffset) > 0.01) {
       camera.fov = THREE.MathUtils.clamp(baseFov + this.fovOffset, 38, 58);
       camera.updateProjectionMatrix();

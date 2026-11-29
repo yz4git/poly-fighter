@@ -119,9 +119,17 @@ function polishImportedMaterials(host: THREE.Object3D, definition: FighterDefini
       if (!(material instanceof THREE.MeshStandardMaterial)) return;
       const tag = `${mesh.name} ${material.name}`.toLowerCase();
       material.flatShading = true;
-      material.roughness = tag.includes("metal") || tag.includes("armor") ? 0.34 : 0.56;
-      material.metalness = tag.includes("metal") || tag.includes("armor") ? 0.34 : 0.065;
-      material.envMapIntensity = tag.includes("metal") || tag.includes("armor") ? 1.34 : 1.16;
+      // Distinguish surface response instead of making every part shiny.
+      // Preserve deliberate polygonal facets and the existing palette.
+      const skinSurface = /skin|face/.test(tag);
+      const hairSurface = /hair/.test(tag);
+      const eyeSurface = /eye|iris/.test(tag);
+      const metalSurface = /metal|armor/.test(tag);
+      const leatherSurface = /boot|glove/.test(tag);
+      material.roughness = eyeSurface ? .23 : hairSurface ? .40 : skinSurface ? .67
+        : metalSurface ? .31 : leatherSurface ? .48 : .72;
+      material.metalness = metalSurface && !skinSurface && !hairSurface ? .38 : 0;
+      material.envMapIntensity = metalSurface ? 1.34 : .95;
       material.dithering = true;
 
       if (tag.includes("hair")) material.color.copy(hair);

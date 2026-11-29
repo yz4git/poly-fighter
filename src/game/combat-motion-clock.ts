@@ -98,3 +98,38 @@ export function combatFootCycle(phase: number): { travel: number; lift: number; 
   return { travel: -.5 + smoothMotion(t), lift: Math.sin(Math.PI * t) ** 2, planted: false, roll: -.10 * Math.sin(Math.PI * t) };
 }
 
+
+/** Effective stance stride of the actual two adjacent blended locomotion clips.
+ * The gait clock must not jump when the stick crosses a discrete sector.
+ * Project their weighted displacement onto the blended heading, so the
+ * planted part of the cycle approximately cancels physical travel. */
+export function blendedCombatStride(speed: boolean, heading: number): number {
+  const safe = Number.isFinite(heading) ? heading : 0;
+  const blend = locomotionBlendAtHeading(safe);
+  const first = LOCOMOTION_DIRECTIONS.indexOf(blend.first) * Math.PI / 4;
+  const second = LOCOMOTION_DIRECTIONS.indexOf(blend.second) * Math.PI / 4;
+  const stride = combatStride(speed, Math.sin(first)) * Math.cos(first - safe) * blend.firstWeight
+    + combatStride(speed, Math.sin(second)) * Math.cos(second - safe) * blend.secondWeight;
+  return Math.max(.1, stride);
+}
+
+/** Small counter-rotations and center-of-mass transfer, authored into the
+ * locomotion clips (not an additive override of strike poses). Feet retain
+ * their existing targets and the arms stay in a fighting guard. */
+export function sampleCombatLocomotionBody(phase: number, dx: number, dz: number, speed: boolean) {
+  const left = combatFootCycle(phase);
+  const right = combatFootCycle(phase + .5);
+  const support = left.lift - right.lift; // left swing -> right support
+  const rhythm = Math.sin(phase * Math.PI * 2);
+  const amplitude = speed ? 1 : .86;
+  return {
+    side: support * .016 * amplitude,
+    drop: -.04 - .008 * Math.cos(phase * Math.PI * 4) - .005 * (left.lift + right.lift),
+    forward: dz * .008,
+    yaw: rhythm * .055,
+    pitch: .025 + dz * .018,
+    roll: -dx * .035 - support * .025 * amplitude,
+    chest: .035 - dz * .01 + Math.cos(phase * Math.PI * 4) * .012,
+    guardCounter: rhythm * .009 * amplitude,
+  };
+}

@@ -9,10 +9,15 @@ import {
 import {
   collapseDirectionTransitions,
   directionOfInput,
+  directionToInput,
+  quantizeDirection,
   type DigitalDirection,
 } from "./virtual-pad";
 
 type InputOwner = number | string;
+const ACTION_BUTTONS: readonly ActionButton[] = ["punch", "kick", "guard"];
+const DIRECTION_BUTTONS: readonly DirectionButton[] = ["left", "right", "up", "down"];
+type TapDirections = Pick<InputFrame, DirectionButton>;
 
 export class InputBuffer {
   private readonly maxLength: number;
@@ -118,6 +123,10 @@ export class CommandParser {
 export class InputSystem {
   private readonly owners = new Map<InputAction, Set<InputOwner>>();
   private keyboardCleanup: (() => void) | null = null;
+  private readonly pendingTaps = new Map<ActionButton, TapDirections[]>();
+  private lastTick = cloneInput(EMPTY_INPUT);
+  private gamepadDirection: DigitalDirection = "NEUTRAL";
+  private gamepadIndex: number | null = null;
 
   constructor() {
     for (const action of [
@@ -134,7 +143,19 @@ export class InputSystem {
   }
 
   press(action: InputAction, owner: InputOwner): void {
-    this.owners.get(action)?.add(owner);
+    const owners = this.owners.get(action);
+    if (!owners || owners.has(owner)) return;
+    const wasHeld = owners.size > 0;
+    owners.add(owner);
+    if (!wasHeld && ACTION_BUTTONS.includes(action as ActionButton)) {
+      const button = action as ActionButton;
+      const { left, right, up, down } = this.frame();
+      const taps = this.pendingTaps.get(button) ?? [];
+      // Bound the latch: rapid taps can survive a render gap without storing a
+      // long macro that would play after the player has stopped touching.
+      if (taps.length < 2) taps.push({ left, right, up, down });
+      this.pendingTaps.set(button, taps);
+    }
   }
 
   release(action: InputAction, owner: InputOwner): void {
@@ -157,12 +178,88 @@ export class InputSystem {
     };
   }
 
+  /**
+   * Fixed-step action sampling for TPS. A press/release entirely between two
+   * simulation ticks still produces one edge, with the direction at press time.
+   * Held state remains live; distinct retriggers get one intervening release.
+   * Existing frame() remains a non-consuming held-state query for other modes.
+   */
+  frameForTick(): InputFrame {
+    const frame = this.frame();
+    let direction: TapDirections | undefined;
+    for (const button of ACTION_BUTTONS) {
+      const taps = this.pendingTaps.get(button);
+      if (!taps?.length) continue;
+      if (this.lastTick[button]) {
+        frame[button] = false;
+        continue;
+      }
+      const tap = taps.shift();
+      frame[button] = true;
+      // A held STEP is a modifier: direction can be pressed after STEP in
+      // the same tick. Only a released STEP tap needs its old direction.
+      if (button !== "guard" || !this.isPressed("guard")) direction ??= tap;
+      if (!taps.length) this.pendingTaps.delete(button);
+    }
+    if (direction) for (const button of DIRECTION_BUTTONS) frame[button] = direction[button];
+    this.lastTick = cloneInput(frame);
+    return frame;
+  }
+
+  /** Standard gamepad: left stick / D-pad, south or west = ATTACK,
+   * east or right shoulder = STEP. Uses the same owner-aware action path. */
+  pollGamepad(pads?: ArrayLike<Gamepad | null>): void {
+    try {
+      const available = pads ?? (typeof navigator !== "undefined" ? navigator.getGamepads?.() : undefined);
+      let pad: Gamepad | null = null;
+      if (available) {
+        for (let index = 0; index < available.length; index += 1) {
+          const candidate = available[index];
+          if (candidate?.connected && candidate.mapping === "standard") {
+            pad = candidate;
+            if (candidate.index === this.gamepadIndex) break;
+          }
+        }
+      }
+      if (!pad || pad.index !== this.gamepadIndex) {
+        this.releaseOwner("standard-gamepad");
+        this.gamepadDirection = "NEUTRAL";
+        this.gamepadIndex = pad?.index ?? null;
+      }
+      if (!pad) return;
+      const pressed = (index: number) => Boolean(pad.buttons[index]?.pressed);
+      const dx = Number(pressed(15)) - Number(pressed(14));
+      const dy = Number(pressed(12)) - Number(pressed(13));
+      const digital = dx !== 0 || dy !== 0;
+      this.gamepadDirection = quantizeDirection(
+        digital ? dx : (pad.axes[0] ?? 0),
+        digital ? dy : -(pad.axes[1] ?? 0),
+        1, this.gamepadDirection, 0.24,
+      );
+      const frame = directionToInput(this.gamepadDirection);
+      frame.punch = pressed(0) || pressed(2);
+      frame.guard = pressed(1) || pressed(5);
+      for (const action of [...DIRECTION_BUTTONS, ...ACTION_BUTTONS]) {
+        if (frame[action]) this.press(action, "standard-gamepad");
+        else this.release(action, "standard-gamepad");
+      }
+    } catch {
+      this.releaseOwner("standard-gamepad");
+      this.gamepadIndex = null;
+      this.gamepadDirection = "NEUTRAL";
+    }
+  }
+
   isPressed(action: InputAction): boolean {
     return (this.owners.get(action)?.size ?? 0) > 0;
   }
 
   clear(): void {
     for (const entries of this.owners.values()) entries.clear();
+    this.pendingTaps.clear();
+    this.lastTick = cloneInput(EMPTY_INPUT);
+    this.gamepadDirection = "NEUTRAL";
+    this.gamepadIndex = null;
   }
 
   attachKeyboard(target: Document = document): () => void {
@@ -187,9 +284,13 @@ export class InputSystem {
       const action = keyMap[event.key.toLowerCase()];
       if (!action) return;
       event.preventDefault();
-      if (pressed) this.press(action, "keyboard");
-      else this.release(action, "keyboard");
+      const owner = `keyboard:${event.code || event.key.toLowerCase()}`;
+      if (pressed && !event.repeat) this.press(action, owner);
+      else if (!pressed) this.release(action, owner);
     };
+    this.keyboardCleanup?.();
+    const clearOnBlur = () => this.clear();
+    target.defaultView?.addEventListener("blur", clearOnBlur);
     const down = (event: KeyboardEvent) => onKey(event, true);
     const up = (event: KeyboardEvent) => onKey(event, false);
     target.addEventListener("keydown", down, { passive: false });
@@ -197,6 +298,7 @@ export class InputSystem {
     this.keyboardCleanup = () => {
       target.removeEventListener("keydown", down);
       target.removeEventListener("keyup", up);
+      target.defaultView?.removeEventListener("blur", clearOnBlur);
     };
     return this.keyboardCleanup;
   }

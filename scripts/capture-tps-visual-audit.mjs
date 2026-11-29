@@ -81,6 +81,11 @@ async function state(sessionId) {
     const p2 = game?.p2?.position;
     return {
       ready: Boolean(game && canvas && gl),
+      simulationTicks: game?.simulationTicks ?? null,
+      finished: game?.finished ?? null,
+      paused: game?.paused ?? null,
+      hidden: document.hidden,
+      frameMs: canvas?.dataset.frameMs ?? null,
       tpsText: document.body.innerText.includes('TPS LOCK-ON'),
       targetLocked: Boolean(game?.scene?.getObjectByName?.('tps-target-ground-ring')),
       arena: Boolean(game?.scene?.getObjectByName?.('tps-circular-arena')),
@@ -230,8 +235,8 @@ try {
   await execute(sessionId, `${gameLookup}
     const game = findGame();
     game.input.clear();
-    game.p1.resetForRound(0, 3.2, 1);
-    game.p2.resetForRound(0, -2.2, -1);
+    game.rematch();
+    game.clock.reset();
     game.enemyOpeningGraceTicks = 9999;
     game.updateEnemy = () => {
       game.p2.currentMove = null;
@@ -239,8 +244,8 @@ try {
       game.p2.velocity.set(0, 0, 0);
       game.p2.state = 'IDLE';
     };
-    game.updateVisual(game.p1, game.p2, game.renderTime);
-    game.updateVisual(game.p2, game.p1, game.renderTime + 0.23);
+    game.updateVisual(game.p1, game.p2, game.motionTime);
+    game.updateVisual(game.p2, game.p1, game.motionTime + 0.23);
     game.updateCamera(1);
     game.updateLockOn();
     game.renderer.render(game.scene, game.camera);
@@ -251,9 +256,26 @@ try {
   // continuous movement/camera path a player uses in the browser. Re-sample the
   // lock basis immediately before input after the deterministic combat reset.
   const beforeStrafe = await state(sessionId);
-  await execute(sessionId, `${gameLookup} const game = findGame(); game.press('right', 'tps-audit-move'); return true;`);
-  await delay(420);
-  await execute(sessionId, `${gameLookup} const game = findGame(); game.release('right', 'tps-audit-move'); return true;`);
+  async function holdDuringLiveTicks(action, owner, ticks) {
+    const start = await execute(sessionId, `${gameLookup}
+      const game = findGame(); game.press(arguments[0], arguments[1]);
+      return { tick: game.simulationTicks, held: game.input.isPressed(arguments[0]) };
+    `, [action, owner]);
+    try {
+      if (!start.held) throw new Error(`Live input rejected: ${JSON.stringify({ action, start })}`);
+      const deadline = Date.now() + 12000;
+      while (Date.now() < deadline) {
+        await delay(80);
+        const current = await state(sessionId);
+        if (current.simulationTicks - start.tick >= ticks) return;
+        if (current.finished || current.paused || current.hidden) throw new Error(`Live locomotion interrupted: ${JSON.stringify(current)}`);
+      }
+      throw new Error(`Live simulation did not advance ${ticks} ticks: ${JSON.stringify(await state(sessionId))}`);
+    } finally {
+      await execute(sessionId, `${gameLookup} findGame().release(arguments[0], arguments[1]); return true;`, [action, owner]);
+    }
+  }
+  await holdDuringLiveTicks('right', 'tps-audit-move', 24);
   const afterStrafe = await state(sessionId);
   if (!afterStrafe?.p1 || !beforeStrafe?.p1 || !beforeStrafe?.p2) throw new Error(`TPS strafe state missing: ${JSON.stringify({ beforeStrafe, afterStrafe })}`);
   const initialForwardX = beforeStrafe.p2.x - beforeStrafe.p1.x;
@@ -269,9 +291,7 @@ try {
   }
 
   const beforeForwardDistance = Math.hypot(afterStrafe.p2.x - afterStrafe.p1.x, afterStrafe.p2.z - afterStrafe.p1.z);
-  await execute(sessionId, `${gameLookup} const game = findGame(); game.press('up', 'tps-audit-forward'); return true;`);
-  await delay(360);
-  await execute(sessionId, `${gameLookup} const game = findGame(); game.release('up', 'tps-audit-forward'); return true;`);
+  await holdDuringLiveTicks('up', 'tps-audit-forward', 22);
   const afterForward = await state(sessionId);
   const afterForwardDistance = Math.hypot(afterForward.p2.x - afterForward.p1.x, afterForward.p2.z - afterForward.p1.z);
   if (!(afterForwardDistance < beforeForwardDistance + 0.2)) {

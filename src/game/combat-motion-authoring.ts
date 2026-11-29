@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { combatFootCycle, combatStride, LOCOMOTION_DIRECTIONS, smoothMotion } from "./combat-motion-clock";
+import { combatFootCycle, combatStride, LOCOMOTION_DIRECTIONS, smoothMotion, sampleCombatLocomotionBody } from "./combat-motion-clock";
 import { isKineticPunch, punchStrikeSide, samplePunchKineticChain } from "./combat-punch-kinetics";
 import { sampleKickKineticChain } from "./combat-kinetic-chain";
 import { motionDnaForFighter } from "./motion-profile";
 import { ballAnchoredStancePivot, stylePunchKinetics, styleKickUpperBody, MOTIONBRICKS_FULLBODY_FORCE_VERSION } from "./combat-force-transfer";
 import type { FighterDefinition } from "./types";
 import { isReferenceKick, REFERENCE_KICK_VERSION, sampleReferenceKickChoreography } from "./reference-kick-choreography";
-import { authoredMotionEvents } from "./combat-motion-timeline";
+import { authoredMotionEvents, authoredBakePhases, throwMotionBeats } from "./combat-motion-timeline";
 import { sampleHeroVideoChoreography, VIDEO_STRIKE_CLIPS, VIDEO_CHOREOGRAPHY_VERSION, type VideoStrike } from "./video-demo-choreography";
 
 type Transform = { position: THREE.Vector3; rotation: THREE.Quaternion };
@@ -76,7 +76,7 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
   // imported punches/kicks after a later asset pack becomes available.
   const sourceSignature = [...sourceClips].map(([name, clip]) =>
     `${name}@${clip.duration.toFixed(4)}:${clip.tracks.length}`).sort().join("|");
-  const key = `${REFERENCE_KICK_VERSION}:${VIDEO_CHOREOGRAPHY_VERSION}:${MOTIONBRICKS_FULLBODY_FORCE_VERSION}:${definition.name}:${definition.archetype}:${sourceSignature}`;
+  const key = `EVENT_PINNED_STRIKE_BAKE_V1:LOCOMOTION_WEIGHT_TRANSFER_V1:${REFERENCE_KICK_VERSION}:${VIDEO_CHOREOGRAPHY_VERSION}:${MOTIONBRICKS_FULLBODY_FORCE_VERSION}:${definition.name}:${definition.archetype}:${sourceSignature}`;
   const cached = clipCache.get(key);
   if (cached) return new Map(cached);
   const rig = cloneSkeleton(target) as THREE.Group;
@@ -178,10 +178,11 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
   }]));
   const result = new Map<string, THREE.AnimationClip>();
   function author(name: string, duration: number, sample: (u: number) => void, samples = 25): void {
-    const times = Float32Array.from({ length: samples }, (_, i) => i * duration / (samples - 1));
-    const values = new Map([...nodes.keys()].map(name => [name, { q: new Float32Array(samples * 4), p: new Float32Array(samples * 3) }]));
-    for (let i = 0; i < samples; i++) {
-      sample(i / (samples - 1));
+    const phases = authoredBakePhases(name, samples);
+    const times = Float32Array.from(phases, phase => phase * duration);
+    const values = new Map([...nodes.keys()].map(name => [name, { q: new Float32Array(phases.length * 4), p: new Float32Array(phases.length * 3) }]));
+    for (let i = 0; i < phases.length; i++) {
+      sample(phases[i]);
       for (const [name, bone] of nodes) {
         const track = values.get(name)!;
         bone.quaternion.normalize().toArray(track.q, i * 4);
@@ -204,11 +205,11 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
     author(`CM_Move_${direction}`, 1, u => {
       const l = combatFootCycle(u), r = combatFootCycle(u + .5);
       const stride = combatStride(speed, dx);
+      const { guardCounter, ...weightTransfer } = sampleCombatLocomotionBody(u, dx, dz, speed);
       body({
-        drop: -.04 - .008 * Math.cos(u * Math.PI * 4),
-        forward: dz * .005,
-        yaw: Math.sin(u * Math.PI * 2) * .045,
-        roll: -dx * .035,
+        ...weightTransfer,
+        leftHand: [guardHands.l[0], guardHands.l[1] + guardCounter, guardHands.l[2] - guardCounter],
+        rightHand: [guardHands.r[0], guardHands.r[1] - guardCounter, guardHands.r[2] + guardCounter],
         leftFoot: [-width + dx * l.travel * stride, l.lift * .045, .065 + dz * l.travel * stride],
         rightFoot: [width + dx * r.travel * stride, r.lift * .045, -.070 + dz * r.travel * stride],
       });
@@ -379,9 +380,7 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
   author("CM_Throw", .7, u => {
     // Real two-hand grip and hip turn, not a generic short forward lean.
     // The throw interaction remains owned by the deterministic contact engine.
-    const prep = smoothMotion(u / .20) * (1 - smoothMotion((u - .26) / .19));
-    const grip = smoothMotion((u - .24) / .23) * (1 - smoothMotion((u - .62) / .30));
-    const release = smoothMotion((u - .43) / .15) * (1 - smoothMotion((u - .72) / .25));
+    const { prep, grip, release } = throwMotionBeats(u);
     body({
       drop: -.08 * prep - .12 * grip,
       side: -.035 * grip,
@@ -389,11 +388,11 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
       yaw: -.22 * prep - .72 * release,
       pitch: .19 * grip - .20 * release,
       roll: -.12 * release,
-      chest: .075 + .09 * grip,
+      chest: .035 + .13 * grip + .04 * prep,
       leftFoot: [-width - .018 * grip, 0, .065 + .035 * grip],
       rightFoot: [width + .028 * grip, 0, -.07 - .025 * grip],
-      leftHand: [-.13 - .08 * grip + release * .13, .735 - grip * .13, .172 + grip * .22 - release * .06],
-      rightHand: [.12 + .07 * grip + release * .08, .756 - grip * .12, .125 + grip * .26 - release * .07],
+      leftHand: [guardHands.l[0] - .122 * grip + release * .13, .735 - grip * .13, .172 + grip * .22 - release * .06],
+      rightHand: [guardHands.r[0] + .107 * grip + release * .08, .756 - grip * .12, .125 + grip * .26 - release * .07],
     });
   }, 49);
 
@@ -605,8 +604,14 @@ export function createCombatMotionLibrary(target: THREE.Group, sourceClips: Map<
       const upper = nodes.get(`upperarm_${suffix}`)!;
       const elbow = nodes.get(`lowerarm_${suffix}`)!;
       const hand = nodes.get(`hand_${suffix}`)!;
-      const preserved = sourceHands.get(suffix)!.clone().add(translation);
-      const bias = suffix === striking ? motion.contactLock : motion.guardRetention;
+      const contact = authoredMotionEvents(name).contact;
+      const exit = authoredMotionEvents(name).contactExit;
+      const onContact = smoothMotion((u - contact * .78) / Math.max(.001, contact * .22))
+        * (1 - smoothMotion((u - exit) / .12));
+      // Through active contact, prioritize the original strike endpoint over
+      // extra pelvis travel; the off-hand remains attached to the torso shift.
+      const preserved = sourceHands.get(suffix)!.clone().addScaledVector(translation, suffix === striking ? 1 - onContact : 1);
+      const bias = suffix === striking ? Math.max(motion.contactLock, onContact) : motion.guardRetention;
       const current = hand.getWorldPosition(new THREE.Vector3());
       const corrected = current.lerp(preserved, bias);
       const pole = sourceElbows.get(suffix)!.clone().add(translation);

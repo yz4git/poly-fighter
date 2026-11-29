@@ -22,7 +22,8 @@ export function facialProfileDeltaZ(x01:number,h:number,z01:number,weight:number
   const nose=band(h,.275,.32,.375,.435)*central;
   const mouth=band(h,.155,.195,.235,.275)*(1-smooth(Math.abs(x01),.22,.46));
   // Dimensionless displacement, multiplied by head height by caller.
-  return influence*(nose*(archetype==="POWER"?.018:-.024)+mouth*(archetype==="POWER"?.004:.009));
+  const delta = influence*(nose*(archetype==="POWER"?.018:-.024)+mouth*(archetype==="POWER"?.004:.009));
+  return delta === 0 ? 0 : delta;
 }
 
 /** Continuous hairline: protect the forehead and eyes while extending the

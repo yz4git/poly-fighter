@@ -55,6 +55,7 @@ function polishImportedMaterials(host: THREE.Object3D, definition: FighterDefini
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     materials.forEach((material) => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return;
+      if (mesh.userData.characterEyePigment === true) return;
       const tag = `${mesh.name} ${material.name}`.toLowerCase();
       material.flatShading = true;
       // Distinguish surface response instead of making every part shiny.

@@ -27,15 +27,14 @@ export class TpsFrameBudget {
   }
 
   sample(milliseconds: number, adaptive: boolean): TpsFrameReport | null {
-    // Ignore tab suspension / debugger gaps. A single hitch is never enough to
-    // change resolution; a sustained missed budget is required.
-    if (!Number.isFinite(milliseconds) || milliseconds <= 0 || milliseconds > 250) {
-      this.reset();
-      return null;
-    }
+    // Visibility and pause handlers reset suspension explicitly. Visible slow
+    // frames must count toward adaptive quality, even under severe overload.
+    // A single extreme hitch is winsorized, not allowed to dominate a window.
+    if (!Number.isFinite(milliseconds) || milliseconds <= 0) return null;
+    const measured = Math.min(milliseconds, 250);
     if (this.warmup > 0) { this.warmup -= 1; return null; }
     this.frames += 1;
-    this.total += milliseconds;
+    this.total += measured;
     if (milliseconds > TPS_FRAME_BUDGET_MS * 1.3) this.slow += 1;
     if (this.frames < WINDOW_FRAMES) return null;
 

@@ -1,4 +1,7 @@
 import test from "node:test";
+import * as THREE from "three";
+import { TpsHypeDirector } from "../src/game/tps-hype";
+import { FIGHTER_DEFINITIONS } from "../src/game/definitions";
 import assert from "node:assert/strict";
 import { CpuFunDirector, type CpuActorSnapshot } from "../src/game/cpu-director";
 import { tpsCpuStyle, tpsCpuStyleWeight, tpsCpuReactionDelay, tpsCpuEdgeSteering } from "../src/game/tps-cpu-style";
@@ -44,4 +47,29 @@ test("edge steering redirects outward locomotion and preserves inward movement",
   assert.ok(other.z < 0);
   assert.deepEqual(tpsCpuEdgeSteering(6.08, 0, -1, 0, 6.08, 1), { x: -1, z: 0, corrected: false });
   assert.deepEqual(tpsCpuEdgeSteering(0, 0, 1, 0, 6.08, 1), { x: 1, z: 0, corrected: false });
+});
+
+test("camera motion off suppresses impacts without stopping pooled visual effects", () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(47, 2.5, .1, 80);
+  camera.position.set(0, 2, 5);
+  const director = new TpsHypeDirector(scene);
+  try {
+    const move = Object.values(FIGHTER_DEFINITIONS)[0].moves.power;
+    director.hit({ attacker: "p1", defender: "p2", move, blocked: false,
+      counter: true, throwEscape: false, damage: 12, position: { x: 0, y: 1.4, z: 0 } }, camera);
+    const position = camera.position.clone();
+    const orientation = camera.quaternion.clone();
+    const ring = director.group.getObjectByName("tps-hype-shock-ring-0");
+    assert.ok(ring?.visible);
+    director.update(camera, 1 / 60, false);
+    assert.ok(camera.position.equals(position));
+    assert.ok(camera.quaternion.equals(orientation));
+    assert.equal(camera.fov, 47);
+    for (let i = 0; i < 60; i += 1) director.update(camera, 1 / 60, false);
+    assert.equal(ring?.visible, false);
+    director.update(camera, 1 / 60, true);
+    assert.ok(camera.position.equals(position));
+    assert.equal(camera.fov, 47);
+  } finally { director.dispose(); }
 });

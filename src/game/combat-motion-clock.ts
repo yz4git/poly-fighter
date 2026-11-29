@@ -112,3 +112,24 @@ export function blendedCombatStride(speed: boolean, heading: number): number {
     + combatStride(speed, Math.sin(second)) * Math.cos(second - safe) * blend.secondWeight;
   return Math.max(.1, stride);
 }
+
+/** Small counter-rotations and center-of-mass transfer, authored into the
+ * locomotion clips (not an additive override of strike poses). Feet retain
+ * their existing targets and the arms stay in a fighting guard. */
+export function sampleCombatLocomotionBody(phase: number, dx: number, dz: number, speed: boolean) {
+  const left = combatFootCycle(phase);
+  const right = combatFootCycle(phase + .5);
+  const support = left.lift - right.lift; // left swing -> right support
+  const rhythm = Math.sin(phase * Math.PI * 2);
+  const amplitude = speed ? 1 : .86;
+  return {
+    side: support * .016 * amplitude,
+    drop: -.04 - .008 * Math.cos(phase * Math.PI * 4) - .005 * (left.lift + right.lift),
+    forward: dz * .008,
+    yaw: rhythm * .055,
+    pitch: .025 + dz * .018,
+    roll: -dx * .035 - support * .025 * amplitude,
+    chest: .035 - dz * .01 + Math.cos(phase * Math.PI * 4) * .012,
+    guardCounter: rhythm * .009 * amplitude,
+  };
+}

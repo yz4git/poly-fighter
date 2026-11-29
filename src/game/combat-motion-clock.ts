@@ -98,3 +98,17 @@ export function combatFootCycle(phase: number): { travel: number; lift: number; 
   return { travel: -.5 + smoothMotion(t), lift: Math.sin(Math.PI * t) ** 2, planted: false, roll: -.10 * Math.sin(Math.PI * t) };
 }
 
+
+/** Effective stance stride of the actual two adjacent blended locomotion clips.
+ * The gait clock must not jump when the stick crosses a discrete sector.
+ * Project their weighted displacement onto the blended heading, so the
+ * planted part of the cycle approximately cancels physical travel. */
+export function blendedCombatStride(speed: boolean, heading: number): number {
+  const safe = Number.isFinite(heading) ? heading : 0;
+  const blend = locomotionBlendAtHeading(safe);
+  const first = LOCOMOTION_DIRECTIONS.indexOf(blend.first) * Math.PI / 4;
+  const second = LOCOMOTION_DIRECTIONS.indexOf(blend.second) * Math.PI / 4;
+  const stride = combatStride(speed, Math.sin(first)) * Math.cos(first - safe) * blend.firstWeight
+    + combatStride(speed, Math.sin(second)) * Math.cos(second - safe) * blend.secondWeight;
+  return Math.max(.1, stride);
+}

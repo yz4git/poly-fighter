@@ -93,6 +93,28 @@ export function quaterniusShouldTintScalp(
   return normalizedHeadHeight >= hairline;
 }
 
+/** Sculpt only the outer lower face, leaving eyes, central lips and the neck
+ * transition untouched. Existing mesh indices and skin weights stay intact. */
+export function sculptHeadLateralX(x: number, center: number, halfWidth: number, height01: number, headWeight: number, archetype: FighterDefinition["archetype"]): number {
+  if (!(halfWidth > 1e-5) || headWeight < .65) return x;
+  const lateral = THREE.MathUtils.smoothstep(Math.abs(x - center) / halfWidth, .35, .82);
+  const jaw = THREE.MathUtils.smoothstep(height01, .10, .24) *
+    (1 - THREE.MathUtils.smoothstep(height01, .40, .55));
+  const influence = THREE.MathUtils.smoothstep(headWeight, .65, .95);
+  return x + (x - center) * lateral * jaw * influence * (archetype === "POWER" ? .055 : -.095);
+}
+
+/** Color the deforming surface itself. The central insert and side panels
+ * follow the original weights, with no separate chest or abdomen geometry. */
+export function conformingTorsoMix(lateral01: number, torsoWeight: number, upperWeight: number) {
+  const coverage = THREE.MathUtils.smoothstep(torsoWeight, .35, .85);
+  const upper = THREE.MathUtils.clamp(upperWeight / Math.max(torsoWeight, .001), 0, 1);
+  const side = THREE.MathUtils.smoothstep(Math.abs(lateral01), .24, .57);
+  const trim = THREE.MathUtils.smoothstep(Math.abs(lateral01), .30, .39) *
+    (1 - THREE.MathUtils.smoothstep(Math.abs(lateral01), .43, .52));
+  return { coverage, upper, side, trim };
+}
+
 function outfitPalette(definition: FighterDefinition): OutfitPalette {
   const primary = new THREE.Color(definition.colors.primary);
   const secondary = new THREE.Color(definition.colors.secondary);
@@ -174,8 +196,10 @@ function prepareOutfitMaterial(mesh: THREE.Mesh, material: THREE.Material): bool
   if (!(material instanceof THREE.MeshStandardMaterial)) return false;
   material.vertexColors = true;
   material.color.set(0xffffff);
-  material.flatShading = true;
-  material.roughness = 0.61;
+  // Use original GLTF vertex normals for skin and flexible garments.
+  // Rigid accessories retain the deliberately faceted shading.
+  material.flatShading = false;
+  material.roughness = 0.72;
   material.metalness = 0.035;
   material.envMapIntensity = 1.10;
   material.dithering = true;
@@ -216,15 +240,30 @@ function applyWeightedOutfitColors(
   const palette = outfitPalette(definition);
   const colors = new Float32Array(position.count * 3);
   const headWeights = new Float32Array(position.count);
+  const torsoWeights = new Float32Array(position.count);
+  const upperWeights = new Float32Array(position.count);
   const blended = new THREE.Color();
   let headMinY = Number.POSITIVE_INFINITY;
   let headMaxY = Number.NEGATIVE_INFINITY;
+  let headMinX = Infinity, headMaxX = -Infinity;
+  let torsoMinX = Infinity, torsoMaxX = -Infinity;
 
   for (let vertex = 0; vertex < position.count; vertex += 1) {
     const weight = headWeightAt(mesh, skinIndex, skinWeight, vertex);
     headWeights[vertex] = weight;
-    if (weight < 0.35) continue;
-    const y = position.getY(vertex);
+    let torso = 0, upper = 0;
+    for (let slot = 0; slot < 4; slot++) {
+      const w = Math.max(0, skinWeightAt(skinWeight, vertex, slot));
+      const bone = normalizedBoneName(mesh.skeleton.bones[skinIndexAt(skinIndex, vertex, slot)]?.name ?? "");
+      if (/^spine_0[123]|^clavicle/.test(bone)) torso += w;
+      if (/^spine_03|^clavicle/.test(bone)) upper += w;
+    }
+    torsoWeights[vertex] = torso;
+    upperWeights[vertex] = upper;
+    const x = position.getX(vertex), y = position.getY(vertex);
+    if (torso >= .60) { torsoMinX = Math.min(torsoMinX, x); torsoMaxX = Math.max(torsoMaxX, x); }
+    if (weight >= .65) { headMinX = Math.min(headMinX, x); headMaxX = Math.max(headMaxX, x); }
+    if (weight < .35) continue;
     headMinY = Math.min(headMinY, y);
     headMaxY = Math.max(headMaxY, y);
   }
@@ -232,6 +271,11 @@ function applyWeightedOutfitColors(
     ? Math.max(1e-5, headMaxY - headMinY)
     : 0;
 
+  const headCenterX = (headMinX + headMaxX) / 2;
+  const headHalfWidth = (headMaxX - headMinX) / 2;
+  const torsoCenterX = (torsoMinX + torsoMaxX) / 2;
+  const torsoHalfWidth = (torsoMaxX - torsoMinX) / 2;
+  const garment = new THREE.Color(), outer = new THREE.Color(), inner = new THREE.Color();
   let skinVertices = 0;
   let hairVertices = 0;
   let clothingVertices = 0;
@@ -270,6 +314,15 @@ function applyWeightedOutfitColors(
       definition.archetype,
     );
     if (scalpHair) blended.copy(palette.hair);
+    else if (torsoHalfWidth > 1e-5 && skinWeightTotal < .35) {
+      const mix = conformingTorsoMix((position.getX(vertex) - torsoCenterX) / torsoHalfWidth, torsoWeights[vertex], upperWeights[vertex]);
+      const power = definition.archetype === "POWER";
+      outer.copy(palette.primary).lerp(palette.light, mix.upper * (power ? .30 : .86));
+      inner.copy(palette.dark).lerp(palette.primary, mix.upper * (power ? .38 : .55));
+      garment.copy(inner).lerp(outer, mix.side);
+      garment.lerp(palette.light, mix.trim * (power ? .22 : .32));
+      blended.lerp(garment, mix.coverage);
+    }
 
     const offset = vertex * 3;
     colors[offset] = blended.r;
@@ -281,6 +334,24 @@ function applyWeightedOutfitColors(
   }
 
   setInstanceOutfitColors(mesh, colors);
+  // The geometry is now private to this fighter. Adjust only dominant Head
+  // vertices on the side of the lower face, without touching the skeleton.
+  if (headRange > 0 && headHalfWidth > 1e-5) {
+    const sculpted = mesh.geometry.getAttribute("position");
+    let changed = 0;
+    for (let vertex = 0; vertex < sculpted.count; vertex++) {
+      const x = sculpted.getX(vertex);
+      const h = THREE.MathUtils.clamp((sculpted.getY(vertex) - headMinY) / headRange, 0, 1);
+      const next = sculptHeadLateralX(x, headCenterX, headHalfWidth, h, headWeights[vertex], definition.archetype);
+      if (Math.abs(next - x) > 1e-7) { sculpted.setX(vertex, next); changed++; }
+    }
+    if (changed) {
+      sculpted.needsUpdate = true;
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.computeBoundingSphere();
+      mesh.userData.sculptedHeadVertexCount = changed;
+    }
+  }
   mesh.geometry.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitMaterialCount = outfitMaterials;

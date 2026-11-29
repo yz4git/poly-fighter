@@ -20,9 +20,14 @@ for(const sex of ["male","female"]){
     const bytes=readFileSync(new URL(`../public/models/quaternius/ubc-superhero-${sex}-flat.glb`,import.meta.url));
     assert.equal(bytes.readUInt32LE(0),0x46546c67);
     const length=bytes.readUInt32LE(12);
-    const g=JSON.parse(bytes.toString("utf8",20,20+length));
-    const eye=g.meshes.flatMap((m:{primitives:any[]})=>m.primitives)
-      .find((p:any)=>g.materials[p.material]?.name==="MI_Eyes");
+    const g=JSON.parse(bytes.toString("utf8",20,20+length)) as {
+      meshes:{primitives:{material:number;attributes:{POSITION:number}}[]}[];
+      materials:{name:string}[];
+      accessors:{count:number;componentType:number;bufferView:number;byteOffset?:number}[];
+      bufferViews:{byteOffset?:number;byteStride?:number}[];
+    };
+    const eye=g.meshes.flatMap(m=>m.primitives)
+      .find(p=>g.materials[p.material]?.name==="MI_Eyes");
     assert.ok(eye);
     const a=g.accessors[eye.attributes.POSITION],view=g.bufferViews[a.bufferView];
     const start=28+length+(view.byteOffset??0)+(a.byteOffset??0);

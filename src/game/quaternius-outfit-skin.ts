@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { attachSeraFittedFringe } from "./sera-fitted-fringe";
 import { installSeraReferenceSurface } from "./sera-reference-surface";
 import { seraReferenceRegion, seraReferenceChestZ, seraReferenceJawX, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
 import { fighterVisualIdentity } from "./character-visual-identity";
@@ -541,6 +542,7 @@ function installOnPolishedHost(visual: FighterVisual, definition: FighterDefinit
   if (bodyMeshes === 0 || outfitMaterials === 0 || recoloredVertices === 0) return false;
   for(const body of referenceBodies){
     if(attachSeraReferenceGarment(body))visual.root.userData.seraReferenceVersion=SERA_REFERENCE_VERSION;
+    if(attachSeraFittedFringe(body))visual.root.userData.seraFittedFringe=true;
   }
   host.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   visual.root.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;

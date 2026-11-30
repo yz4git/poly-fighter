@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from sera_blender_helpers import clean_scene, setup_scene, point_at, save_version
 from mathutils import Matrix
 from sera_dcc_garment_cut import fields, partition_triangle, triangulate, weight_limit, provenance_key
+from sera_dcc_optimize import simplify_source, sculpt_brows, face_normals
 
 def neutral_pose(armature):
     # Source GLB has left limbs on positive X. Old audit IK used the
@@ -163,7 +164,7 @@ def make_hair(bvh,head_name,low,high,armature,palette):
         direction=Vector((math.sin(theta)*math.sin(angle),-math.sin(theta)*math.cos(angle),math.cos(theta)))
         hit=bvh.ray_cast(center+direction*.35,-direction,.70)[0]
         if hit is None: raise RuntimeError('Scalp fitting ray missed: '+str((theta,angle)))
-        ridge=.0035+.006*(.5+.5*math.cos(angle*7+theta*5))*math.sin(math.pi*t)
+        ridge=.004+.008*(.5+.5*math.cos(angle*5+theta*6))*math.sin(math.pi*t)
         return hit+direction*ridge
     points.append(sample(0,0,0))
     for row in range(1,rings+1):
@@ -182,7 +183,15 @@ def make_hair(bvh,head_name,low,high,armature,palette):
             a=1+j*sectors+i;b=1+j*sectors+(i+1)%sectors
             c=a+sectors;d=b+sectors
             faces.extend(((a,c,b),(b,c,d)))
-    scalp=mesh_object('SERA_ScalpAndFringe',points,faces,[{head_name:1} for _ in points],armature,[palette['hair']])
+    # Broad, directional dark-brown planes rather than a uniform helmet.
+    shades=[palette['hair'],palette['hairShade'],palette['hairHighlight']]
+    slots=[]
+    for face in faces:
+        c=sum((points[i] for i in face),Vector((0,0,0)))/len(face)
+        a=math.atan2(c.x,-c.y)
+        flow=math.cos(a*5+(high-c.z)*31)
+        slots.append(2 if flow>.66 else 1 if flow<-.65 else 0)
+    scalp=mesh_object('SERA_ScalpAndFringe',points,faces,[{head_name:1} for _ in points],armature,shades,slots)
     # Continuous swept elliptical ponytail; all rings share one topology.
     guide=[((0,.062,high-.010),.022,.022),((0,.095,high+.018),.034,.027),
            ((.003,.132,high-.018),.037,.030),((.005,.157,high-.080),.034,.027),
@@ -246,7 +255,7 @@ def make_accessories(armature,palette,head_name,high):
     for row in range(2):
         for i in range(n):
             a=2*math.pi*i/n
-            p.append((.027*math.cos(a),.087+.021*math.sin(a),high+.008+row*.012))
+            p.append((.039*math.cos(a),.095+.032*math.sin(a),high+.010+row*.013))
     for i in range(n):f.append((i,(i+1)%n,(i+1)%n+n,i+n))
     result.append(mesh_object('SERA_HairTie',p,f,[{head_name:1} for _ in p],armature,[palette['blue']]))
     return result
@@ -271,7 +280,7 @@ def report_asset(objects,armature):
         unweighted=sum(sum(g.weight for g in p.groups)<.999 or sum(g.weight for g in p.groups)>1.001 for p in obj.data.vertices)
         out.append(dict(name=obj.name,vertices=len(obj.data.vertices),triangles=len(obj.data.loop_triangles),boundaryEdges=boundaries,
             nonmanifoldEdges=nonmanifold,degenerateFaces=degenerate,invalidVertices=invalid,invalidWeights=unweighted,uvLayers=len(obj.data.uv_layers)))
-    return {'candidate':'SERA_DCC_V2','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
+    return {'candidate':'SERA_DCC_V3','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
         'reference':'public/reference/female-turnaround.jpeg','heightTargetMeters':1.68,'triangleTarget':11500,
         'vertices':sum(a['vertices'] for a in out),'triangles':sum(a['triangles'] for a in out),'bones':len(armature.data.bones),'objects':out}
 
@@ -287,15 +296,21 @@ def main():
     bpy.context.view_layer.update()
     palette={name:mat('SERA_'+name,code,r,m) for name,code,r,m in [
         ('skin',0xd6a086,.66,0),('blue',0x2044c6,.73,0),('black',0x202127,.82,0),
-        ('steel',0xc6cbd7,.39,.48),('hair',0x292321,.86,0),('eye',0xddd6ce,.38,0),('iris',0x624331,.35,0),('pupil',0x0b0908,.35,0)]}
+        ('steel',0xc6cbd7,.39,.48),('hair',0x292321,.86,0),('hairShade',0x221d1b,.88,0),('hairHighlight',0x352d29,.83,0),('eye',0xddd6ce,.38,0),('iris',0x624331,.35,0),('pupil',0x0b0908,.35,0)]}
+    reduction=simplify_source(body)
+    print('SERA_DECIMATION',json.dumps(reduction))
     body_parts,bvh,head_name,low,high=make_body(body,armature,palette)
+    for obj in body_parts:
+        if obj.name=='SERA_Skin':face_normals(obj)
     face=[]
     for o in list(bpy.context.scene.objects):
         if o.type!='MESH' or o in body_parts:continue
         name=o.name.lower()
         if 'eye' not in name and 'brow' not in name:continue
         o.data.materials.clear()
-        if 'brow' in name:o.data.materials.append(palette['hair'])
+        if 'brow' in name:
+            sculpt_brows(o)
+            o.data.materials.append(palette['hair'])
         else:
             for k in ['eye','iris','pupil']:o.data.materials.append(palette[k])
             coords=[o.matrix_world@v.co for v in o.data.vertices]
@@ -329,8 +344,10 @@ def main():
     root.scale=(scale,)*3;root.location.z=-floor*scale
     bpy.context.view_layer.update()
     report=report_asset(assets,armature)
+    report['simplificationAttempts']=reduction
+    report['triangleBudgetMet']=report['triangles']<=report['triangleTarget']
     with open(os.path.join(out,'sera-dcc-report.json'),'w') as f:json.dump(report,f,indent=2)
-    if any(a['invalidVertices'] or a['invalidWeights'] or a['nonmanifoldEdges'] for a in report['objects']):
+    if any(a['invalidVertices'] or a['invalidWeights'] or a['nonmanifoldEdges'] or a['degenerateFaces'] for a in report['objects']):
         raise RuntimeError('DCC geometry or skin gate failed; inspect report')
     bpy.ops.object.select_all(action='DESELECT')
     for obj in [root,armature]+assets:obj.select_set(True)

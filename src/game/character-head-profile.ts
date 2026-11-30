@@ -45,7 +45,8 @@ export function scalpVolume(x01:number,h:number,z01:number,weight:number,archety
   const crown=smooth(h,.40,.88);
   const flow=archetype==="POWER" ? x01+z01*.65 : Math.abs(x01-.12)-z01*.32;
   const ridge=.75+.25*Math.cos(flow*11);
-  return coverage*coverage*(.018+crown*(archetype==="POWER"?.043:.035))*ridge;
+  // Geometry (unlike pigment) must fade to zero at the Head-weight cutoff.
+  return smooth(weight,.65,.95)*coverage*coverage*(.018+crown*(archetype==="POWER"?.043:.035))*ridge;
 }
 
 export function profilePosition(

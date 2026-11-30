@@ -12,7 +12,22 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(__file__))
 from sera_blender_helpers import clean_scene, setup_scene, point_at, save_version
-from sera_neutral_pose import apply as neutral_pose
+from mathutils import Matrix
+from sera_dcc_garment_cut import fields, partition_triangle, triangulate, weight_limit, provenance_key
+
+def neutral_pose(armature):
+    # Source GLB has left limbs on positive X. Old audit IK used the
+    # opposite signs, crossing the arms behind the torso.
+    inverse=armature.matrix_world.to_3x3().inverted()
+    for side,sign in [('l',1),('r',-1)]:
+        for bone,direction in [('upperarm_',Vector((sign*.20,0,-1))),('lowerarm_',Vector((sign*.10,-.075,-1)))]:
+            p=armature.pose.bones[bone+side]
+            current=(p.tail-p.head).normalized()
+            desired=(inverse@direction).normalized()
+            pivot=p.head.copy()
+            delta=current.rotation_difference(desired)
+            p.matrix=Matrix.Translation(pivot)@delta.to_matrix().to_4x4()@Matrix.Translation(-pivot)@p.matrix
+            bpy.context.view_layer.update()
 
 def smooth(x, a, b):
     t = max(0., min(1., (x-a)/(b-a)))
@@ -99,37 +114,29 @@ def make_body(body, armature, palette):
     source_uv=body.data.uv_layers.active
     buckets=defaultdict(list)
     for t in body.data.loop_triangles:
-        ids=tuple(t.vertices)
-        c=sum((points[i] for i in ids),Vector((0,0,0)))/3
-        x,y,z=abs(c.x),c.y,c.z
-        arm=sum(sum_prefix(weights[i],'upperarm','lowerarm','hand','thumb','index','middle','ring','pinky') for i in ids)/3
-        thigh=sum(sum_prefix(weights[i],'thigh') for i in ids)/3
-        trunk=sum(sum_prefix(weights[i],'spine','pelvis','clavicle') for i in ids)/3
-        part,slot='Skin',0
-        if arm>.42:
-            if .285<x<.705: part,slot='Gloves',0
-        elif thigh>.45:
-            if z<.744 or z>.860: part,slot='Boots' if z<.744 else 'Shorts',0
-        elif z<.72:
-            part,slot='Boots',1 if -y>-.045 and abs(x-.115)<.025 else 0
-        elif trunk>.30:
-            if 1.225<z<1.495:
-                part,slot='Top',0 if -y>-.008 and x<.073+.14*(1.48-z) else 1
-            elif 1.018<z<1.070: part,slot='Shorts',1
-            elif z<1.018: part,slot='Shorts',0
-        uvs=[tuple(source_uv.data[l].uv) for l in t.loops] if source_uv else None
-        buckets[part].append((ids,slot,uvs))
+        poly=[]
+        for i,loop in zip(t.vertices,t.loops):
+            uv=tuple(source_uv.data[loop].uv) if source_uv else None
+            poly.append((points[i],weights[i],uv,fields(points[i],weights[i]),{i:1.}))
+        for part,slot,region in partition_triangle(poly):
+            for triangle in triangulate(region):
+                buckets[part].append((triangle,slot))
     assets=[]
-    # Separate fitted garment islands preserve the exact source border and rig.
-    # No second hidden skin surface is created under a garment.
     for part,entries in buckets.items():
-        used=sorted({i for ids,_,_ in entries for i in ids})
-        remap={i:j for j,i in enumerate(used)}
-        faces=[tuple(remap[i] for i in ids) for ids,_,_ in entries]
+        remap={};vertices=[];skin=[];faces=[];slots=[];uvs=[]
+        for triangle,slot in entries:
+            indices=[]
+            for v in triangle:
+                key=provenance_key(v)
+                if key not in remap:
+                    remap[key]=len(vertices)
+                    vertices.append(v[0]);skin.append(weight_limit(v[1]))
+                indices.append(remap[key])
+            if len(set(indices))!=3:continue
+            faces.append(tuple(indices));slots.append(slot)
+            if source_uv:uvs.append([v[2] for v in triangle])
         mats=[palette['skin']] if part=='Skin' else [palette['black'],palette['blue']]
-        obj=mesh_object('SERA_'+part,[points[i] for i in used],faces,
-            [weights[i] for i in used],armature,mats,[slot for _,slot,_ in entries],
-            [uv for _,_,uv in entries] if source_uv else None)
+        obj=mesh_object('SERA_'+part,vertices,faces,skin,armature,mats,slots,uvs if source_uv else None)
         assets.append(obj)
     # Use the complete, unposed head surface as the hair fitting reference.
     head_triangles=[t for t in tris if min(points[i].z for i in t)>1.50]
@@ -147,7 +154,7 @@ def make_hair(bvh,head_name,low,high,armature,palette):
         direction=Vector((math.sin(theta)*math.sin(angle),-math.sin(theta)*math.cos(angle),math.cos(theta)))
         hit=bvh.ray_cast(center+direction*.35,-direction,.70)[0]
         if hit is None: raise RuntimeError('Scalp fitting ray missed: '+str((theta,angle)))
-        ridge=.0045+.0035*(.5+.5*math.cos(angle*7+theta*5))*math.sin(math.pi*t)
+        ridge=.0035+.006*(.5+.5*math.cos(angle*7+theta*5))*math.sin(math.pi*t)
         return hit+direction*ridge
     points.append(sample(0,0,0))
     for row in range(1,rings+1):
@@ -156,7 +163,8 @@ def make_hair(bvh,head_name,low,high,armature,palette):
             a=2*math.pi*i/sectors
             front=max(0.,math.cos(a))
             # Sweep from crown into a pointed diagonal fringe and temple.
-            end=math.radians(111-39*front+8*front*math.sin(a*3+.5))
+            back=max(0.,-math.cos(a))
+            end=math.radians(max(60,min(112,88+24*back-25*front+front*(15*math.sin(a*2)+10*math.sin(a*3)))))
             points.append(sample(end*t,a,t))
     for i in range(sectors):
         faces.append((0,1+i,1+(i+1)%sectors))
@@ -167,7 +175,7 @@ def make_hair(bvh,head_name,low,high,armature,palette):
             faces.extend(((a,c,b),(b,c,d)))
     scalp=mesh_object('SERA_ScalpAndFringe',points,faces,[{head_name:1} for _ in points],armature,[palette['hair']])
     # Continuous swept elliptical ponytail; all rings share one topology.
-    guide=[((0,.067,high+.013),.022,.022),((0,.095,high+.030),.034,.027),
+    guide=[((0,.062,high-.010),.022,.022),((0,.095,high+.018),.034,.027),
            ((.003,.132,high-.018),.037,.030),((.005,.157,high-.080),.034,.027),
            ((.008,.170,high-.150),.030,.024),((.009,.174,high-.220),.023,.019),
            ((.005,.155,high-.285),.013,.012),((0,.137,high-.322),.002,.003)]
@@ -254,7 +262,7 @@ def report_asset(objects,armature):
         unweighted=sum(sum(g.weight for g in p.groups)<.999 or sum(g.weight for g in p.groups)>1.001 for p in obj.data.vertices)
         out.append(dict(name=obj.name,vertices=len(obj.data.vertices),triangles=len(obj.data.loop_triangles),boundaryEdges=boundaries,
             nonmanifoldEdges=nonmanifold,degenerateFaces=degenerate,invalidVertices=invalid,invalidWeights=unweighted,uvLayers=len(obj.data.uv_layers)))
-    return {'candidate':'SERA_DCC_V1','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
+    return {'candidate':'SERA_DCC_V2','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
         'reference':'public/reference/female-turnaround.jpeg','heightTargetMeters':1.68,'triangleTarget':11500,
         'vertices':sum(a['vertices'] for a in out),'triangles':sum(a['triangles'] for a in out),'bones':len(armature.data.bones),'objects':out}
 
@@ -321,6 +329,14 @@ def main():
     # Save editable rest-pose source before adding audit-only constraints.
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out,'sera-dcc.blend'))
     cam=setup_scene()
+    # Neutral reference-like lighting, with the key on the actual front.
+    scene=bpy.context.scene
+    scene.view_settings.view_transform='Standard'
+    scene.view_settings.exposure=-.75
+    for name,loc,energy in [('Key',(2.3,-3,3.2),650),('Fill',(-2.4,-1.8,2.5),260),('Rim',(0,3,2.8),500)]:
+        light=bpy.data.objects.get(name)
+        if light:
+            light.location=loc;light.data.energy=energy;point_at(light,(0,0,.95))
     neutral_pose(armature)
     scene=bpy.context.scene
     scene.render.resolution_x=720;scene.render.resolution_y=1024

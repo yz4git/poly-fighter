@@ -8,19 +8,22 @@ export interface ReferenceRegion {skin:number;blue:number;dark:number;}
 /** Calibrated to the supplied female UBC GLB rest-space coordinates:
  * crown 1.767, waist 1.05–1.16, chest 1.25–1.48, upper thighs .73–.87.
  * Face and neck are still handled by the existing facial pipeline. */
-export function seraReferenceRegion(x:number,y:number,z:number,head:number,arm:number,thigh:number,torso:number):ReferenceRegion{
+export function seraReferenceRegion(x:number,y:number,z:number,head:number,arm:number,thigh:number,torso:number,calf=0,foot=0):ReferenceRegion{
   const ax=Math.abs(x);
   const body=(1-smooth(ax,.15,.205))*smooth(torso,.18,.60);
   const midriff=body*smooth(y,1.065,1.095)*(1-smooth(y,1.195,1.225));
   const shoulder=smooth(arm,.22,.70)*(1-smooth(ax,.245,.29))*smooth(ax,.145,.18);
   const leg=smooth(thigh,.45,.85)*smooth(y,.70,.755)*(1-smooth(y,.84,.90));
-  const skin=Math.max(midriff,shoulder,leg)* (1-smooth(head,.20,.50));
+  const fingertips=smooth(arm,.5,.9)*smooth(ax,.715,.751);
+  const skin=Math.max(midriff,shoulder,leg,fingertips)* (1-smooth(head,.20,.50));
   const top=body*smooth(y,1.215,1.25)*(1-smooth(y,1.48,1.51));
   const side=smooth(ax,.043,.090);
   const back=1-smooth(z,-.045,.035);
   const waist=body*smooth(y,1.00,1.025)*(1-smooth(y,1.075,1.095));
-  const blue=Math.max(top*Math.max(side,back),waist);
-  const dark=Math.max(top*(1-Math.max(side,back)),smooth(arm,.3,.8)*smooth(ax,.27,.34),smooth(thigh,.2,.7)*(1-leg));
+  const shin=smooth(calf,.22,.75)*smooth(z,-.075,-.020)*smooth(y,.08,.22);
+  const toe=smooth(foot,.25,.8)*smooth(z,-.025,.055);
+  const blue=Math.max(top*Math.max(side,back),waist,shin,toe);
+  const dark=Math.max(top*(1-Math.max(side,back)),smooth(arm,.3,.8)*smooth(ax,.27,.34),smooth(thigh,.2,.7)*(1-leg),smooth(calf+foot,.25,.75));
   return {skin,blue:blue*(1-skin),dark:dark*(1-skin)};
 }
 

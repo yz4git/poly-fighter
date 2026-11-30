@@ -113,14 +113,23 @@ def make_body(body, armature, palette):
     tris = [tuple(t.vertices) for t in body.data.loop_triangles]
     source_uv=body.data.uv_layers.active
     buckets=defaultdict(list)
+    source_area=0.;cut_area=0.
     for t in body.data.loop_triangles:
         poly=[]
         for i,loop in zip(t.vertices,t.loops):
             uv=tuple(source_uv.data[loop].uv) if source_uv else None
             poly.append((points[i],weights[i],uv,fields(points[i],weights[i]),{i:1.}))
+        a,b,c=(v[0] for v in poly)
+        source_area+=(b-a).cross(c-a).length*.5
         for part,slot,region in partition_triangle(poly):
             for triangle in triangulate(region):
+                a,b,c=(v[0] for v in triangle)
+                cut_area+=(b-a).cross(c-a).length*.5
                 buckets[part].append((triangle,slot))
+    relative_error=abs(cut_area-source_area)/max(1e-9,source_area)
+    if relative_error>1e-5:
+        raise RuntimeError('Garment cuts changed source surface area: '+str(relative_error))
+    print('SERA_GARMENT_CUT_AREA',source_area,cut_area,relative_error)
     assets=[]
     for part,entries in buckets.items():
         remap={};vertices=[];skin=[];faces=[];slots=[];uvs=[]
@@ -306,7 +315,9 @@ def main():
         face.append(o)
     assets=body_parts+face+make_hair(bvh,head_name,low,high,armature,palette)+make_accessories(armature,palette,head_name,high)
     for obj in assets:
-        if obj not in face:recalc(obj)
+        # Keep original body triangle winding through the cut; only new
+        # accessory meshes require normal recalculation.
+        if obj not in face and obj not in body_parts:recalc(obj)
     # Apply one shared normalization root; preserve the native armature bind.
     pts=[o.matrix_world@v.co for o in body_parts for v in o.data.vertices]
     floor=min(p.z for p in pts);crown=max(p.z for p in pts)

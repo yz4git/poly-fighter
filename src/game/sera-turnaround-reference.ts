@@ -35,6 +35,17 @@ export function seraReferenceChestZ(x:number,y:number,z:number,torso:number):num
   return z-.018*influence;
 }
 
+/** Reference's tapered chin and defined cheek silhouette. Protect the
+ * midline, eyelid band and neck transition. This is a bounded deformation
+ * of the existing face, not a replacement of its facial topology. */
+export function seraReferenceJawX(x:number,center:number,half:number,h:number,weight:number):number{
+  if(!(half>1e-5))return x;
+  const lateral=smooth(Math.abs(x-center)/half,.26,.75);
+  const jaw=smooth(h,.08,.19)*(1-smooth(h,.37,.49));
+  const influence=smooth(weight,.65,.95);
+  return x-(x-center)*lateral*jaw*influence*.16;
+}
+
 type P=readonly [number,number,number];
 type W=readonly [string,number,string?,number?];
 /** Real garment geometry in the female GLB's bind space. The apron is split

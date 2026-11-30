@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { smoothSeraFaceNormals } from "./sera-face-normals";
 import { attachSeraFittedFringe } from "./sera-fitted-fringe";
 import { installSeraReferenceSurface } from "./sera-reference-surface";
 import { seraReferenceRegion, seraReferenceChestZ, seraReferenceJawX, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
@@ -427,7 +428,7 @@ function applyWeightedOutfitColors(
     for(const material of materials){
       if(material instanceof THREE.MeshStandardMaterial&&!shouldKeepAuthoredMaterial(mesh,material)){
         installSeraReferenceSurface(material,palette.skin);
-        material.flatShading=true;
+        material.flatShading=false;
       }
     }
   }
@@ -455,7 +456,7 @@ function applyWeightedOutfitColors(
       if (material instanceof THREE.MeshStandardMaterial && !shouldKeepAuthoredMaterial(mesh,material)) {
         if(!isReferenceSera)installTailoredGarmentMaterial(material,definition.archetype,fighterVisualIdentity(definition));
         // The reference calls for readable faceted planes rather than a glossy doll.
-        if(isReferenceSera)material.flatShading=true;
+        if(isReferenceSera)material.flatShading=false;
       }
     }
   }
@@ -503,6 +504,7 @@ function applyWeightedOutfitColors(
       mesh.userData.sculptedHeadVertexCount = changed;
     }
   }
+  if(isReferenceSera)mesh.userData.seraSmoothedFaceNormals=smoothSeraFaceNormals(mesh.geometry,headWeights);
   mesh.geometry.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitMaterialCount = outfitMaterials;

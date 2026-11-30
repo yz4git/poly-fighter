@@ -15,6 +15,7 @@ from sera_blender_helpers import clean_scene, setup_scene, point_at, save_versio
 from mathutils import Matrix
 from sera_dcc_garment_cut import fields, partition_triangle, triangulate, weight_limit, provenance_key
 from sera_dcc_optimize import simplify_source, sculpt_brows, face_normals
+from sera_dcc_eye_pigment import paint_eyes
 
 def neutral_pose(armature):
     # Source GLB has left limbs on positive X. Old audit IK used the
@@ -280,7 +281,7 @@ def report_asset(objects,armature):
         unweighted=sum(sum(g.weight for g in p.groups)<.999 or sum(g.weight for g in p.groups)>1.001 for p in obj.data.vertices)
         out.append(dict(name=obj.name,vertices=len(obj.data.vertices),triangles=len(obj.data.loop_triangles),boundaryEdges=boundaries,
             nonmanifoldEdges=nonmanifold,degenerateFaces=degenerate,invalidVertices=invalid,invalidWeights=unweighted,uvLayers=len(obj.data.uv_layers)))
-    return {'candidate':'SERA_DCC_V3','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
+    return {'candidate':'SERA_DCC_V4','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
         'reference':'public/reference/female-turnaround.jpeg','heightTargetMeters':1.68,'triangleTarget':11500,
         'vertices':sum(a['vertices'] for a in out),'triangles':sum(a['triangles'] for a in out),'bones':len(armature.data.bones),'objects':out}
 
@@ -312,20 +313,7 @@ def main():
             sculpt_brows(o)
             o.data.materials.append(palette['hair'])
         else:
-            for k in ['eye','iris','pupil']:o.data.materials.append(palette[k])
-            coords=[o.matrix_world@v.co for v in o.data.vertices]
-            for sign in [-1,1]:
-                pts=[p for p in coords if p.x*sign>0]
-                if not pts:continue
-                cx=(min(p.x for p in pts)+max(p.x for p in pts))/2
-                cz=(min(p.z for p in pts)+max(p.z for p in pts))/2
-                width=max(p.x for p in pts)-min(p.x for p in pts)
-                front=min(p.y for p in pts);depth=max(p.y for p in pts)-front
-                for poly in o.data.polygons:
-                    c=sum((coords[i] for i in poly.vertices),Vector((0,0,0)))/len(poly.vertices)
-                    if c.x*sign<=0:continue
-                    rad=math.hypot(c.x-cx,c.z-cz)/max(.001,width*.25)
-                    poly.material_index=(2 if rad<.50 else 1 if rad<1.1 else 0) if c.y<front+depth*.35 else 0
+            paint_eyes(o)
         for p in o.data.polygons:p.use_smooth=True
         face.append(o)
     assets=body_parts+face+make_hair(bvh,head_name,low,high,armature,palette)+make_accessories(armature,palette,head_name,high)

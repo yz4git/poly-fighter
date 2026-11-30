@@ -33,9 +33,13 @@ def fields(p,ws):
     x,y,z=abs(p.x),p.y,p.z
     arm=sum(w for n,w in ws.items() if n.lower().startswith(('upperarm','lowerarm','hand','thumb','index','middle','ring','pinky')))
     trunk=sum(w for n,w in ws.items() if n.lower().startswith(('spine','pelvis','clavicle')))
+    # Reference neckline drops at the front center; keep the back and
+    # shoulder strap height unchanged. Cut the actual geometry, not shader color.
+    front=max(0.,min(1.,(-y+.005)/.045))
+    neckline=1.495-front*max(0.,.079-.76*x)
     return {
         'gloves':min(x-.285,.705-x,arm-.42),
-        'top':min(z-1.225,1.495-z,.181-x,trunk-.30,.48-arm),
+        'top':min(z-1.225,neckline-z,.181-x,trunk-.30,.48-arm),
         'shorts':min(z-.860,1.070-z,.24-x),
         'boots':.744-z,
         'insert':min(-y+.008,.073+.14*(1.48-z)-x),

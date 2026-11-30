@@ -44,8 +44,8 @@ test("actual female GLB fringe fits the front surface with head-only weights",()
   const g=buildSeraFittedFringe(body,head);
   assert.ok(g,"all authored hair ribbons must intersect the actual face");
   const p=g.attributes.position,j=g.attributes.skinIndex,w=g.attributes.skinWeight;
-  assert.equal(p.count,45);
-  assert.equal(g.index!.count/3,48);
+  assert.equal(p.count,255);
+  assert.equal(g.index!.count/3,384);
   const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
   const probe=new THREE.Mesh(body,material);
   probe.updateMatrixWorld(true);
@@ -60,6 +60,24 @@ test("actual female GLB fringe fits the front surface with head-only weights",()
     assert.equal(w.getX(i),1);
     assert.ok(p.getY(i)>=1.662&&p.getY(i)<1.76);
   }
+  // Test triangle interiors as well as vertices: the original 48-triangle
+  // ribbon passed its vertex checks despite cutting into the curved face.
+  const ix=g.index!,a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),sample=new THREE.Vector3();
+  let minClearance=Infinity,samples=0;
+  for(let i=0;i<ix.count;i+=3){
+    a.fromBufferAttribute(p,ix.getX(i));b.fromBufferAttribute(p,ix.getX(i+1));c.fromBufferAttribute(p,ix.getX(i+2));
+    for(let u=0;u<=5;u++)for(let v=0;v<=5-u;v++){
+      const t=u/5,s=v/5;
+      sample.copy(a).multiplyScalar(t).addScaledVector(b,s).addScaledVector(c,1-t-s);
+      ray.set(new THREE.Vector3(sample.x,sample.y,.3),new THREE.Vector3(0,0,-1));
+      const hit=ray.intersectObject(probe,false)[0];
+      assert.ok(hit,"fringe must stay inside the projected head silhouette");
+      minClearance=Math.min(minClearance,sample.z-hit.point.z);
+      samples++;
+    }
+  }
+  assert.equal(samples,8064);
+  assert.ok(minClearance>.0005,`minimum sampled clearance: ${minClearance}`);
   g.dispose();body.dispose();brows.dispose();material.dispose();
 });
 test("authored brow sculpt only changes vertical thickness",()=>{

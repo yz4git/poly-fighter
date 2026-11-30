@@ -20,8 +20,8 @@ test("reference garment uses original named joints with normalized weights and b
   const g=buildSeraReferenceGarment(bones);
   assert.ok(g);
   const p=g.attributes.position,j=g.attributes.skinIndex,w=g.attributes.skinWeight;
-  assert.equal(p.count,152);
-  assert.ok(g.index!.count/3===154);
+  assert.equal(p.count,122);
+  assert.ok(g.index!.count/3===122);
   for(let i=0;i<p.count;i++){
     const weights=[w.getX(i),w.getY(i),w.getZ(i),w.getW(i)];
     assert.ok(weights.every(x=>x>=0&&x<=1));
@@ -29,7 +29,7 @@ test("reference garment uses original named joints with normalized weights and b
     assert.ok([j.getX(i),j.getY(i),j.getZ(i),j.getW(i)].every(x=>x>=0&&x<bones.length));
     assert.ok([p.getX(i),p.getY(i),p.getZ(i)].every(Number.isFinite));
   }
-  assert.ok(g.boundingBox!.min.y>.12&&g.boundingBox!.max.y<1.56);
+  assert.ok(g.boundingBox!.min.y>.67&&g.boundingBox!.max.y<1.56);
   g.dispose();
 });
 test("garment reuses the original skeleton and bind transform and is installed only once",()=>{
@@ -86,16 +86,13 @@ test("reference torso and jaw sculpt preserve neck and eye region and are bounde
   assert.ok(Math.abs(right+seraReferenceJawX(-.07,0,.09,.28,1))<1e-9);
 });
 
-test("fitted shin armor remains within measured calf envelope and follows each calf",()=>{
+test("shin color follows the real calf without a floating armor layer",()=>{
+  const shin=seraReferenceRegion(.115,.35,-.015,0,0,0,0,1,0);
+  const side=seraReferenceRegion(.19,.35,-.08,0,0,0,0,1,0);
+  assert.ok(shin.blue>.9);
+  assert.equal(side.blue,0);
   const g=buildSeraReferenceGarment(bones);
   assert.ok(g);
-  const p=g.attributes.position,j=g.attributes.skinIndex,w=g.attributes.skinWeight;
-  for(let i=p.count-30;i<p.count;i++){
-    assert.ok(p.getY(i)>.12&&p.getY(i)<.49);
-    assert.ok(Math.abs(p.getX(i))>.07&&Math.abs(p.getX(i))<.15);
-    assert.ok(p.getZ(i)>-.04&&p.getZ(i)<.04);
-    assert.equal(w.getX(i),1);
-    assert.equal(j.getX(i),bones.indexOf(p.getX(i)>0?"calf_l":"calf_r"));
-  }
+  assert.ok(g.boundingBox!.min.y>.67);
   g.dispose();
 });

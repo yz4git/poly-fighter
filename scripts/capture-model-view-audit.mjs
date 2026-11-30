@@ -254,7 +254,7 @@ try {
   `);
   if (!viewReady) throw new Error("Turnaround audit controls unavailable");
   try {
-    for (const [name, yaw] of [["FRONT",0],["THREE_QUARTER",Math.PI/4],["SIDE",Math.PI/2],["BACK",Math.PI]]) {
+    for (const [name, yaw] of [["FRONT",0],["THREE_QUARTER",Math.PI/4],["SIDE",Math.PI/2],["BACK",Math.PI],["FACE",0],["FACE_SIDE",Math.PI/2]]) {
       const result=await execute(sessionId,`
         const name=arguments[0];
         const button=document.querySelector('button[aria-label="Turnaround '+name+'"]');

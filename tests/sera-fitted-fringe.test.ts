@@ -44,8 +44,8 @@ test("actual female GLB fringe fits the front surface with head-only weights",()
   const g=buildSeraFittedFringe(body,head);
   assert.ok(g,"all authored hair ribbons must intersect the actual face");
   const p=g.attributes.position,j=g.attributes.skinIndex,w=g.attributes.skinWeight;
-  assert.equal(p.count,255);
-  assert.equal(g.index!.count/3,384);
+  assert.equal(p.count,209);
+  assert.equal(g.index!.count/3,360);
   const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
   const probe=new THREE.Mesh(body,material);
   probe.updateMatrixWorld(true);
@@ -76,8 +76,18 @@ test("actual female GLB fringe fits the front surface with head-only weights",()
       samples++;
     }
   }
-  assert.equal(samples,8064);
-  assert.ok(minClearance>.0005,`minimum sampled clearance: ${minClearance}`);
+  assert.equal(samples,7560);
+  assert.ok(minClearance>.001,`minimum sampled clearance: ${minClearance}`);
+  // All triangles must project with the same positive winding. The
+  // column grid has disjoint projected interiors, unlike crossing ribbons.
+  let projectedArea=0;
+  for(let i=0;i<ix.count;i+=3){
+    a.fromBufferAttribute(p,ix.getX(i));b.fromBufferAttribute(p,ix.getX(i+1));c.fromBufferAttribute(p,ix.getX(i+2));
+    const area=((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))*.5;
+    assert.ok(area>0,"projected hair triangles must not fold over");
+    projectedArea+=area;
+  }
+  assert.ok(projectedArea>.004&&projectedArea<.012);
   g.dispose();body.dispose();brows.dispose();material.dispose();
 });
 test("authored brow sculpt only changes vertical thickness",()=>{

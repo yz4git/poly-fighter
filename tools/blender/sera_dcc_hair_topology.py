@@ -35,8 +35,8 @@ def make_fringe(bvh,head_name,armature,palette,mesh_object):
                 if hit is None:raise RuntimeError('Hair rail missed sculpted head '+str((x,z)))
                 # Deliberate broader crests along the sweep. The two skins
                 # form a closed, thin wedge with no intersecting clumps.
-                wave=.5+.5*math.cos((x+.65*(z-1.71))*87)
-                relief=.0045+.0065*wave*math.sin(math.pi*u)
+                wave=.5+.5*math.cos((x+.95*(z-1.71))*66)
+                relief=.0045+.008*wave*math.sin(math.pi*u)
                 if side:relief=.0008
                 p.append(Vector((x,hit.y-relief,z)))
     half=columns*stride
@@ -47,15 +47,15 @@ def make_fringe(bvh,head_name,armature,palette,mesh_object):
             a=i*stride+k;b=a+stride;c=a+1;d=b+1
             x=sum(p[j].x for j in (a,b,c,d))/4
             z=sum(p[j].z for j in (a,b,c,d))/4
-            wave=math.cos((x+.65*(z-1.71))*87)
-            slot=2 if wave>.65 else 1 if wave<-.7 else 0
+            wave=math.cos((x+.95*(z-1.71))*66)
+            slot=2 if wave>.82 else 1 if wave<-.85 else 0
             add((a,b,d,c),slot)
             add((half+c,half+d,half+b,half+a),0)
     rim=list(range(0,half,stride))+list(range((columns-1)*stride+1,half))+list(range(half-stride-1,-1,-stride))+list(range(rows-1,0,-1))
     for a,b in zip(rim,rim[1:]+rim[:1]):add((a,half+a,half+b,b),1)
     obj=mesh_object('SERA_Fringe_AuthoredRails',p,f,[{head_name:1} for _ in p],armature,
         [palette['hair'],palette['hairShade'],palette['hairHighlight']],slots)
-    obj['hairTopology']='SERA_SWEPT_RAILS_V1'
+    obj['hairTopology']='SERA_SWEPT_RAILS_V2'
     obj['railColumns']=columns
     obj['railRows']=rows+1
     # Validate that the closed mesh has exactly two incident faces per edge.

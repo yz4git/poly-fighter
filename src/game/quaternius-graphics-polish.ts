@@ -274,7 +274,7 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
     const specs:FollowerSpec[]=[
       {name:"ubc-sera-identity-hair",boneNames:["Head","head"],geometry:createIdentityHair("SERA"),material:hair,offset:[0,0,0]},
       {name:"ubc-sera-reference-ponytail",boneNames:["Head","head"],geometry:sculptedReferencePonytail(),material:hair,offset:[0,0,0]},
-      {name:"ubc-sera-reference-hair-tie",boneNames:["Head","head"],geometry:new THREE.TorusGeometry(.013,.0035,4,10).rotateX(Math.PI/2),material:tie,offset:[0,.105,-.041]},
+      {name:"ubc-sera-reference-hair-tie",boneNames:["Head","head"],geometry:new THREE.TorusGeometry(.018,.0035,4,12).rotateX(Math.PI/2),material:tie,offset:[0,.117,-.043]},
     ];
     return specs.map(spec=>addBoneFollower(visual,host,spec)).filter((value):value is THREE.Mesh=>Boolean(value));
   }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 const smooth=THREE.MathUtils.smoothstep;
-export const SERA_REFERENCE_VERSION="SERA_TURNAROUND_V2";
+export const SERA_REFERENCE_VERSION="SERA_TURNAROUND_V3";
 const BLUE=new THREE.Color(0x193cb7), STEEL=new THREE.Color(0xc6cbd7);
 
 export interface ReferenceRegion {skin:number;blue:number;dark:number;}
@@ -14,17 +14,25 @@ export function seraReferenceRegion(x:number,y:number,z:number,head:number,arm:n
   const midriff=body*smooth(y,1.065,1.095)*(1-smooth(y,1.195,1.225));
   const shoulder=smooth(arm,.22,.70)*(1-smooth(ax,.245,.29))*smooth(ax,.145,.18);
   const leg=smooth(thigh,.45,.85)*smooth(y,.70,.755)*(1-smooth(y,.84,.90));
-  const fingertips=smooth(arm,.5,.9)*smooth(ax,.715,.751);
+  const fingertips=smooth(arm,.5,.9)*smooth(ax,.705,.739);
   const skin=Math.max(midriff,shoulder,leg,fingertips)* (1-smooth(head,.20,.50));
   const top=body*smooth(y,1.215,1.25)*(1-smooth(y,1.48,1.51));
-  const side=smooth(ax,.043,.090);
+  const side=smooth(ax,.060,.105);
   const back=1-smooth(z,-.045,.035);
   const waist=body*smooth(y,1.00,1.025)*(1-smooth(y,1.075,1.095));
-  const shin=smooth(calf,.22,.75)*smooth(z,-.075,-.020)*smooth(y,.08,.22);
+  const shin=smooth(calf,.22,.75)*smooth(z,-.060,-.018)*smooth(y,.08,.22)*(1-smooth(Math.abs(ax-.115),.018,.045));
   const toe=smooth(foot,.25,.8)*smooth(z,-.025,.055);
   const blue=Math.max(top*Math.max(side,back),waist,shin,toe);
   const dark=Math.max(top*(1-Math.max(side,back)),smooth(arm,.3,.8)*smooth(ax,.27,.34),smooth(thigh,.2,.7)*(1-leg),smooth(calf+foot,.25,.75));
   return {skin,blue:blue*(1-skin),dark:dark*(1-skin)};
+}
+
+/** Modest correction to the original chest silhouette. Do not change the
+ * bone positions, head, neck, abdomen, or arm geometry. */
+export function seraReferenceChestZ(x:number,y:number,z:number,torso:number):number{
+  const influence=smooth(torso,.45,.90)*(1-smooth(Math.abs(x),.11,.155))*
+    smooth(y,1.20,1.26)*(1-smooth(y,1.36,1.43))*smooth(z,.055,.105);
+  return z-.018*influence;
 }
 
 type P=readonly [number,number,number];
@@ -34,7 +42,7 @@ type W=readonly [string,number,string?,number?];
  * corresponding thigh and blends to pelvis at the waistband. */
 export function buildSeraReferenceGarment(boneNames:readonly string[]):THREE.BufferGeometry|null{
   const ids=new Map(boneNames.map((n,i)=>[n.toLowerCase(),i]));
-  for(const n of ["pelvis","spine_03","neck_01","thigh_l","thigh_r","lowerarm_l","lowerarm_r"])if(!ids.has(n))return null;
+  for(const n of ["pelvis","spine_03","neck_01","thigh_l","thigh_r","lowerarm_l","lowerarm_r","calf_l","calf_r"])if(!ids.has(n))return null;
   const pos:number[]=[], colors:number[]=[], joints:number[]=[], weights:number[]=[], ix:number[]=[];
   function vertex(p:P,c:THREE.Color,w:W){
     const i=pos.length/3;
@@ -47,18 +55,20 @@ export function buildSeraReferenceGarment(boneNames:readonly string[]):THREE.Buf
     const thigh=sign>0?"thigh_l":"thigh_r";
     for(const back of [false,true]){
       const rows=[
-        {y:1.065,inner:.006,outer:.137,z:back?-.135:.109,w:0},
-        {y:1.015,inner:.009,outer:.165,z:back?-.184:.132,w:.35},
-        {y:.920,inner:.013,outer:.180,z:back?-.194:.143,w:.94},
-        {y:.810,inner:.017,outer:.170,z:back?-.170:.130,w:1},
-        {y:.680,inner:.022,outer:.154,z:back?-.145:.116,w:1},
+        // Front/back depths calibrated to measured x/y bands of the actual GLB.
+        // Curved outer edges keep the apron close instead of forming a box.
+        {y:1.065,inner:.006,outer:.137,front:[.105,.101,.075],rear:[-.148,-.147,-.125],w:0},
+        {y:1.015,inner:.009,outer:.154,front:[.104,.100,.084],rear:[-.172,-.176,-.146],w:.35},
+        {y:.920,inner:.013,outer:.150,front:[.098,.108,.098],rear:[-.179,-.178,-.150],w:.94},
+        {y:.810,inner:.017,outer:.143,front:[.087,.108,.102],rear:[-.116,-.130,-.130],w:1},
+        {y:.680,inner:.022,outer:.138,front:[.067,.080,.079],rear:[-.110,-.128,-.128],w:1},
       ];
       const start=pos.length/3;
       for(let j=0;j<rows.length;j++){
         const r=rows[j];
         for(let k=0;k<3;k++){
           const t=k/2,x=sign*THREE.MathUtils.lerp(r.inner,r.outer,t);
-          const z=r.z+(back?-1:1)*(k===1?.017:k===2?-.009:0);
+          const z=(back?r.rear:r.front)[k];
           const y=r.y+(j===rows.length-1?(k===2?.055:0):0);
           const color=BLUE.clone().multiplyScalar(k===1?1.07:k===2?.74:.93);
           vertex([x,y,z],color,["pelvis",1-r.w,thigh,r.w]);
@@ -69,6 +79,17 @@ export function buildSeraReferenceGarment(boneNames:readonly string[]):THREE.Buf
         if((sign>0)!==back)ix.push(a,c,b,b,c,d);else ix.push(a,b,c,b,d,c);
       }
     }
+  }
+  // Fitted blue waistband with a faceted outer ring.
+  const beltStart=pos.length/3, beltSegments=12;
+  for(let row=0;row<2;row++)for(let i=0;i<beltSegments;i++){
+    const angle=i*Math.PI*2/beltSegments;
+    vertex([Math.sin(angle)*(row?.143:.165),row?1.065:1.017,-.033+Math.cos(angle)*(row?.120:.140)],
+      BLUE.clone().multiplyScalar(row?1.08:.88),["pelvis",1]);
+  }
+  for(let i=0;i<beltSegments;i++){
+    const a=beltStart+i,b=beltStart+(i+1)%beltSegments,c=a+beltSegments,d=b+beltSegments;
+    ix.push(a,c,b,b,c,d);
   }
   // Open-front standing collar: keep the jaw/face unobstructed.
   const start=pos.length/3, segments=12;
@@ -89,6 +110,25 @@ export function buildSeraReferenceGarment(boneNames:readonly string[]):THREE.Buf
     const points:P[]=[[sign*.414,1.417,.007],[sign*.468,1.465,.009],[sign*.603,1.451,.010],[sign*.629,1.419,.009],[sign*.556,1.384,.006],[sign*.515,1.423,.032]];
     for(let i=0;i<points.length;i++)vertex(points[i],STEEL.clone().multiplyScalar(i===5?1.12:i%2?.78:.93),[bone,1]);
     for(let i=0;i<5;i++)ix.push(start+i,start+(i+1)%5,start+5);
+  }
+  // Low-profile blue shin guards, sampled from the measured female calf
+  // front envelope at each height. No rigid foot caps or floating boxes.
+  for(const sign of [-1,1]){
+    const bone=sign>0?"calf_l":"calf_r", start=pos.length/3;
+    const rows=[
+      {y:.13,x:.123,w:.016,z:-.030},
+      {y:.23,x:.123,w:.019,z:-.034},
+      {y:.35,x:.116,w:.024,z:-.016},
+      {y:.45,x:.110,w:.030,z:.008},
+      {y:.485,x:.105,w:.020,z:.020},
+    ];
+    for(const r of rows)for(let k=-1;k<=1;k++){
+      vertex([sign*(r.x+k*r.w),r.y,r.z+(k===0?.012:0)],BLUE.clone().multiplyScalar(k===0?1.08:.77),[bone,1]);
+    }
+    for(let j=0;j<rows.length-1;j++)for(let k=0;k<2;k++){
+      const a=start+j*3+k,b=a+1,c=a+3,d=c+1;
+      if(sign>0)ix.push(a,b,c,b,d,c);else ix.push(a,c,b,b,c,d);
+    }
   }
   const g=new THREE.BufferGeometry();
   g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));

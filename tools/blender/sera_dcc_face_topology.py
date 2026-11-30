@@ -89,12 +89,12 @@ def retopologize_face(skin,eyes,armature,head_name,palette,mesh_object):
         cx=(min(p.x for p in ep)+max(p.x for p in ep))*.5
         cz=(min(p.z for p in ep)+max(p.z for p in ep))*.5
         rings=[]
-        for row,(rx,rz) in enumerate(((.021,.013),(.0175,.0085),(.0140,.0055))):
+        for row,(rx,rz) in enumerate(((.021,.013),(.0170,.0080),(.0128,.0045))):
             ids=[]
             for k in range(n):
                 a=2*math.pi*k/n
                 dx=rx*math.cos(a)
-                x=cx+sign*dx;z=cz+rz*math.sin(a)*(.78 if math.sin(a)<0 else 1)+.13*dx
+                x=cx+sign*dx;z=cz+rz*math.sin(a)*(.72 if math.sin(a)<0 else 1)+.18*dx
                 y=depth(x,z)
                 eye_hit=eye_bvh.ray_cast(Vector((x,-.35,z)),Vector((0,1,0)),.7)[0]
                 if row==2:
@@ -109,7 +109,7 @@ def retopologize_face(skin,eyes,armature,head_name,palette,mesh_object):
     # Closed lips: a broad perioral support loop, shaped vermilion border
     # and a narrow center crease. No artificial open mouth or detached lip box.
     rings=[]
-    for row,(rx,rz) in enumerate(((.027,.010),(.0225,.0048),(.019,.0009))):
+    for row,(rx,rz) in enumerate(((.027,.010),(.0210,.0039),(.018,.00065))):
         ids=[]
         for k in range(n):
             a=2*math.pi*k/n;x=rx*math.cos(a)
@@ -124,13 +124,16 @@ def retopologize_face(skin,eyes,armature,head_name,palette,mesh_object):
     # are new vertices, not old vertex indices copied to a denser grid.
     guides=[(0,1.705),(0,1.685),(0,1.665),(0,1.650),(0,1.635),(0,1.621),(0,1.612),(0,1.605),(0,1.574)]
     for sign in (-1,1):
-        guides.extend((sign*x,z) for x,z in [(.010,1.674),(.010,1.650),(.010,1.633),(.013,1.619),(.018,1.609),(.034,1.625),(.046,1.615),(.038,1.603),(.043,1.684),(.029,1.703),(.018,1.574)])
+        guides.extend((sign*x,z) for x,z in [(.010,1.674),(.010,1.650),(.010,1.633),(.013,1.619),(.018,1.609),(.023,1.620),(.024,1.638),(.034,1.625),(.040,1.634),(.046,1.615),(.038,1.603),(.043,1.684),(.029,1.703),(.018,1.574)])
     for x,z in guides:
         if not inside((x,z),outer) or any(inside((x,z),r) for r in holes):continue
         y=depth(x,z)
         # Narrow nasal bridge, gently raised cheek and sharper tip.
-        if abs(x)<.015 and 1.611<=z<=1.65:y-=.0015*(1-abs(x)/.015)
-        if abs(x)>.025 and 1.61<z<1.64:y-=.001
+        if abs(x)<.015 and 1.611<=z<=1.65:
+            # Reduce the source's abrupt nose-tip/alar depth transition.
+            t=max(0.,1-abs(z-1.618)/.018)
+            y+=.003*t*(1-abs(x)/.015)
+        if abs(x)>.025 and 1.61<z<1.64:y-=.0015
         point(x,z,y)
     # CDT only sees boundary and outer feature rings. Inner lid/lip rings
     # are authored quads and must not be remeshed by the triangulator.
@@ -173,10 +176,35 @@ def retopologize_face(skin,eyes,armature,head_name,palette,mesh_object):
     obj=mesh_object('SERA_Skin_Retopo',[points[i] for i in used],
         [tuple(mapping[i] for i in f) for f in faces],[weights[i] for i in used],
         armature,[palette['skin'],palette['lip'],palette['lipCrease']],slots,uv)
-    obj['facialTopology']='SERA_AUTHORED_FACE_V1'
+    obj['facialTopology']='SERA_AUTHORED_FACE_V2'
     obj['eyeLoopCount']=6;obj['lipLoopCount']=3
     stats=dict(removedTriangles=len(removed),seamVertices=len(boundary),newFaces=len(patch_faces),
                newQuads=sum(len(f)==4 for f in patch_faces),eyeLoops=6,lipLoops=3,
                newVertices=len(points)-len(weights[:len(skin.data.vertices)]),intentionalEyeBoundaryEdges=32)
     bpy.data.objects.remove(skin,do_unlink=True)
     return obj,stats
+
+
+def author_brows(bvh,head_name,armature,palette,mesh_object):
+    """Two tapered, independently authored brows following the new face.
+    Replaces the original 1480-triangle eyebrow object, not an overlay."""
+    points=[];faces=[]
+    guide=[(.014,1.675,.0025),(.020,1.676,.0027),(.027,1.679,.0025),
+           (.035,1.682,.0022),(.043,1.6825,.0018),(.050,1.680,.00125),
+           (.057,1.676,.00045)]
+    for sign in (-1,1):
+        start=len(points)
+        for x,z,half in guide:
+            for offset in (-1,0,1):
+                zz=z+offset*half
+                hit=bvh.ray_cast(Vector((sign*x,-.35,zz)),Vector((0,1,0)),.7)[0]
+                if hit is None:raise RuntimeError('Authored brow missed face')
+                points.append(Vector((sign*x,hit.y-(.0015 if offset==0 else .0007),zz)))
+        for j in range(len(guide)-1):
+            for k in range(2):
+                a=start+j*3+k;b=a+3;c=a+1;d=b+1
+                face=(a,b,d,c)
+                faces.append(face if sign>0 else tuple(reversed(face)))
+    obj=mesh_object('SERA_Brows_Authored',points,faces,[{head_name:1} for _ in points],armature,[palette['hair']])
+    for p in obj.data.polygons:p.use_smooth=True
+    return obj,dict(vertices=len(points),quads=len(faces))

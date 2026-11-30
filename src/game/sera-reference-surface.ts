@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const SERA_SURFACE_VERSION="SERA_REFERENCE_SURFACE_V1";
+export const SERA_SURFACE_VERSION="SERA_REFERENCE_SURFACE_V2";
 
 /** Evaluate the outfit in original (unposed) mesh coordinates at each pixel,
  * rather than interpolating mixed skin/garment colors across long triangles.
@@ -58,6 +58,13 @@ export function installSeraReferenceSurface(material:THREE.MeshStandardMaterial,
       garment=mix(garment,pfSeraSkin,exposed);
       float head=seraEdge(vSeraRegion.x-0.52);
       diffuseColor.rgb=mix(garment,diffuseColor.rgb,head);
+    `).replace("#include <normal_fragment_begin>",`
+      #include <normal_fragment_begin>
+      // Keep the large faceted costume planes but soften the facial tessellation.
+      vec3 seraPlane=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+      float seraFaceSmooth=smoothstep(0.45,0.85,vSeraRegion.x)*(1.0-smoothstep(1.680,1.735,vSeraRest.y))*smoothstep(-0.01,0.045,vSeraRest.z);
+      normal=normalize(mix(seraPlane,normal,0.88*seraFaceSmooth));
+      nonPerturbedNormal=normal;
     `).replace("#include <roughnessmap_fragment>",`
       #include <roughnessmap_fragment>
       roughnessFactor=mix(mix(0.73,0.60,exposed),roughnessFactor,head);

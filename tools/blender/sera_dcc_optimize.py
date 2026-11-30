@@ -43,20 +43,39 @@ def simplify_source(body):
         mod.decimate_type='COLLAPSE';mod.ratio=ratio;mod.use_collapse_triangulate=True
         bpy.ops.object.modifier_apply(modifier=mod.name)
         p,t,bvh=surface(candidate)
-        head_error=0.;body_error=0.;reverse_error=0.;bad_weights=0
+        head_error=0.;body_error=0.;reverse_error=0.;bad_weights=0;weight_errors=[]
         for i,v in enumerate(old):
             nearest=bvh.find_nearest(v)
             d=nearest[3] if nearest[0] is not None else float('inf')
             if original_weights[i].get('Head',0)>.65:head_error=max(head_error,d)
             else:body_error=max(body_error,d)
-        for v in p:
+        for i,v in enumerate(p):
             nearest=old_bvh.find_nearest(v)
             reverse_error=max(reverse_error,nearest[3] if nearest[0] is not None else float('inf'))
-        for v in candidate.data.vertices:
-            if not weights(candidate,v):bad_weights+=1
-        ok=(head_error<=.004 and body_error<=.008 and reverse_error<=.008 and not bad_weights and len(t)<len(old_tri))
+            actual=weights(candidate,candidate.data.vertices[i])
+            if not actual or nearest[0] is None:
+                bad_weights+=1;continue
+            ids=old_tri[nearest[2]]
+            a,b,c=(old[j] for j in ids)
+            ab=b-a;ac=c-a;ap=nearest[0]-a
+            d00=ab.dot(ab);d01=ab.dot(ac);d11=ac.dot(ac)
+            denom=d00*d11-d01*d01
+            if abs(denom)<1e-16:continue
+            u=(d11*ap.dot(ab)-d01*ap.dot(ac))/denom
+            w=(d00*ap.dot(ac)-d01*ap.dot(ab))/denom
+            coeff=(1-u-w,u,w)
+            expected={}
+            for j,f in zip(ids,coeff):
+                for n,value in original_weights[j].items():
+                    expected[n]=expected.get(n,0)+f*value
+            total=sum(actual.values())
+            error=sum(abs(actual.get(n,0)/total-expected.get(n,0)) for n in actual.keys()|expected.keys())
+            weight_errors.append(error)
+        weight_errors.sort()
+        p95=weight_errors[int(.95*(len(weight_errors)-1))] if weight_errors else float('inf')
+        ok=(head_error<=.004 and body_error<=.008 and reverse_error<=.008 and p95<=.25 and not bad_weights and len(t)<len(old_tri))
         attempt=dict(ratio=ratio,triangles=len(t),headMaxError=head_error,bodyMaxError=body_error,
-                     reverseMaxError=reverse_error,unweighted=bad_weights,accepted=ok)
+                     reverseMaxError=reverse_error,weightL1P95=p95,unweighted=bad_weights,accepted=ok)
         attempts.append(attempt)
         if ok:
             original=body.data

@@ -340,7 +340,7 @@ function applyWeightedOutfitColors(
     blended.setRGB(0, 0, 0);
     let totalWeight = 0;
     let skinWeightTotal = 0;
-    let armWeight=0,thighWeight=0,pelvisWeight=0;
+    let armWeight=0,thighWeight=0,pelvisWeight=0,calfWeight=0,footWeight=0;
     for (let slot = 0; slot < 4; slot += 1) {
       const weight = Math.max(0, skinWeightAt(skinWeight, vertex, slot));
       if (weight <= 1e-5) continue;
@@ -351,6 +351,8 @@ function applyWeightedOutfitColors(
         if(/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name))armWeight+=weight;
         if(name.startsWith("thigh"))thighWeight+=weight;
         if(name==="pelvis")pelvisWeight+=weight;
+        if(name.startsWith("calf"))calfWeight+=weight;
+        if(/^(foot|ball)/.test(name))footWeight+=weight;
       }
       const tone = quaterniusOutfitToneForBoneName(boneName, definition.archetype);
       const toneColor = colorForTone(palette, tone);
@@ -389,7 +391,7 @@ function applyWeightedOutfitColors(
 
     if(isReferenceSera&&hairMix===0){
       const region=seraReferenceRegion(position.getX(vertex),position.getY(vertex),position.getZ(vertex),
-        headWeights[vertex],armWeight,thighWeight,torsoWeights[vertex]+pelvisWeight);
+        headWeights[vertex],armWeight,thighWeight,torsoWeights[vertex]+pelvisWeight,calfWeight,footWeight);
       blended.lerp(referenceDark,region.dark).lerp(referenceBlue,region.blue).lerp(palette.skin,region.skin);
       skinWeightTotal=Math.max(skinWeightTotal,region.skin);
     }

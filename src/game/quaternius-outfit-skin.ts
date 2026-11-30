@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { seraReferenceRegion, seraReferenceChestZ, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
+import { seraReferenceRegion, seraReferenceChestZ, seraReferenceJawX, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
 import { fighterVisualIdentity } from "./character-visual-identity";
 import { garmentCoordinate, garmentMask, tailoredGarmentPosition, installTailoredGarmentMaterial, type GarmentBounds } from "./character-tailored-outfit";
 import { refineRigidHeadGeometry } from "./character-head-topology";
@@ -461,15 +461,16 @@ function applyWeightedOutfitColors(
     const normals = mesh.geometry.getAttribute("normal");
     const source = new THREE.Vector3(), normal = new THREE.Vector3();
     const target = new THREE.Vector3(), adjustedNormal = new THREE.Vector3();
+    const jawProfile = isReferenceSera ? seraReferenceJawX : sculptHeadLateralX;
     let changed = 0;
     for (let vertex = 0; vertex < sculpted.count; vertex++) {
       if (headWeights[vertex] <= .65) continue;
       source.fromBufferAttribute(sculpted, vertex);
-      profilePosition(source, headBounds, headWeights[vertex], definition.archetype, sculptHeadLateralX, target);
+      profilePosition(source, headBounds, headWeights[vertex], definition.archetype, jawProfile, target);
       if (source.distanceToSquared(target) <= 1e-14) continue;
       if (normals) {
         normal.fromBufferAttribute(normals, vertex);
-        profileNormal(source, normal, headBounds, headWeights[vertex], definition.archetype, sculptHeadLateralX, adjustedNormal);
+        profileNormal(source, normal, headBounds, headWeights[vertex], definition.archetype, jawProfile, adjustedNormal);
         normals.setXYZ(vertex, adjustedNormal.x, adjustedNormal.y, adjustedNormal.z);
       }
       sculpted.setXYZ(vertex, target.x, target.y, target.z);

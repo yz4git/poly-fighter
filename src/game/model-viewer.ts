@@ -256,11 +256,20 @@ export class ModelViewer {
   }
 
   /** Fixed camera presets for inspecting actual geometry without auto-orbit. */
-  setTurnaroundView(view: "FRONT" | "THREE_QUARTER" | "SIDE" | "BACK"): void {
+  setTurnaroundView(view: "FRONT" | "THREE_QUARTER" | "SIDE" | "BACK" | "FACE" | "FACE_SIDE"): void {
     this.userMoved = true;
-    this.yaw = { FRONT: 0, THREE_QUARTER: Math.PI / 4, SIDE: Math.PI / 2, BACK: Math.PI }[view];
+    this.yaw = { FRONT: 0, THREE_QUARTER: Math.PI / 4, SIDE: Math.PI / 2, BACK: Math.PI, FACE: 0, FACE_SIDE: Math.PI / 2 }[view];
     this.pitch = 0;
     this.fitModel(true);
+    if (view === "FACE" || view === "FACE_SIDE") {
+      const bounds = new THREE.Box3().setFromObject(this.visual.root);
+      if (!bounds.isEmpty()) {
+        const height = bounds.max.y - bounds.min.y;
+        this.target.y = bounds.max.y - height * 0.14;
+        this.distance = Math.max(0.5, this.fitDistance * 0.30);
+        this.updateCamera();
+      }
+    }
     this.renderer.domElement.dataset.turnaroundView = view;
     this.renderer.domElement.dataset.turnaroundYaw = String(this.yaw);
   }

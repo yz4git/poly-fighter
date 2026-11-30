@@ -1,0 +1,22 @@
+{
+  "version": "SERA_REFERENCE_METRIC_V1",
+  "referenceGitBlob": "abfad5b96035adda628ae031609fff47eaa13767",
+  "referenceImageSize": [1536, 1024],
+  "baselineCommit": "b7066e1d04c60a65daedd4446d89b57f24501264",
+  "method": "Reference and V6 front render manually anchored to visible ponytail crown and floor; color-mask dimensions use one uniform height scale. Landmark annotation uncertainty is separate from pixel-mask measurement.",
+  "referenceFront": {"centerX":198,"top":187,"bottom":945},
+  "baselineFront": {"centerX":360,"top":87,"bottom":954},
+  "referenceViews": {
+    "front":{"crop":[9,169,389,1013],"centerX":198,"top":187,"bottom":945},
+    "three-quarter":{"crop":[391,169,758,1013],"centerX":565,"top":189,"bottom":953},
+    "side":{"crop":[760,169,1133,1013],"centerX":950,"top":189,"bottom":954},
+    "back":{"crop":[1135,169,1526,1013],"centerX":1320,"top":189,"bottom":944}
+  },
+  "referenceLandmarksPx": {"front":{"eyeLeft":[184,262],"eyeRight":[213,262],"chin":[198,303],"mouth":[198,289],"footLeft":[89,925],"footRight":[298,930]}},
+  "baselineLandmarksPx": {"front":{"eyeLeft":[343,161],"eyeRight":[377,161],"chin":[360,215],"mouth":[360,193],"footLeft":[300,941],"footRight":[420,941]}},
+  "referenceMetrics":{"waistWidthOverHeight":0.10290237467018469,"beltTopHeight":0.6279683377308707,"apronVisibleBottomHeight":0.41688654353562005},
+  "baselineMetrics":{"waistWidthOverHeight":0.1245674740484429,"beltTopHeight":0.5916955017301038,"apronVisibleBottomHeight":0.3829296424452134},
+  "tolerance":{"waistWidthOverHeight":0.005,"beltTopHeight":0.008,"apronVisibleBottomHeight":0.012},
+  "fitPolicy":{"maxWaistReduction":0.19,"maxGarmentShiftNative":0.075,"nativeOverallHeightEstimate":1.80,"referenceStanceFootSeparationOverHeight":0.276,"baselineStanceFootSeparationOverHeight":0.138},
+  "limitations":"Color thresholds and annotated anchors are not a 3D scan; dark silhouette segmentation and perspective differ. Face landmarks are approximate manual annotations. Do not report a universal percentage match."
+}

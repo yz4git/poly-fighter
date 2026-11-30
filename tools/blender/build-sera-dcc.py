@@ -16,6 +16,8 @@ from mathutils import Matrix
 from sera_dcc_garment_cut import fields, partition_triangle, triangulate, weight_limit, provenance_key
 from sera_dcc_optimize import simplify_source, sculpt_brows, face_normals
 from sera_dcc_eye_pigment import paint_eyes
+from sera_dcc_face_topology import retopologize_face
+from sera_dcc_hair_topology import make_fringe, head_surface
 
 def neutral_pose(armature):
     # Source GLB has left limbs on positive X. Old audit IK used the
@@ -158,7 +160,7 @@ def make_body(body, armature, palette):
 def make_hair(bvh,head_name,low,high,armature,palette):
     center=Vector((0,0,(low+high)*.5))
     points=[]; faces=[]
-    sectors,rings=32,10
+    sectors,rings=32,7
     # A single continuous fitted shell. A swept asymmetric fringe is its
     # lower front boundary, not another stack of crossing meshes.
     def sample(theta,angle,t):
@@ -178,8 +180,9 @@ def make_hair(bvh,head_name,low,high,armature,palette):
             # Preserve the eyes; allow one pointed diagonal sweep but not
             # the previous broad fringe across the eyelid.
             edge=88+24*back-25*front+front*(14*math.sin(a*2)+6*math.sin(a*3))
-            if front>.52:edge=min(edge,77+3*(1-front))
-            end=math.radians(max(56,min(112,edge)))
+            # The dedicated fringe now owns the forehead silhouette.
+            if front>.52:edge=min(edge,48+16*(1-front))
+            end=math.radians(max(42,min(112,edge)))
             points.append(sample(end*t,a,t))
     for i in range(sectors):
         faces.append((0,1+i,1+(i+1)%sectors))
@@ -209,7 +212,8 @@ def make_hair(bvh,head_name,low,high,armature,palette):
         tangent.normalize(); u=Vector((1,0,0));v=tangent.cross(u).normalized();u=v.cross(tangent).normalized()
         for k in range(n):
             a=k*2*math.pi/n
-            p.append(c+u*(rx*math.cos(a))+v*(ry*math.sin(a)))
+            relief=1+.07*math.cos(3*a+j*.38)
+            p.append(c+u*(rx*relief*math.cos(a))+v*(ry*relief*math.sin(a)))
     for j in range(len(guide)-1):
         for k in range(n):
             a=j*n+k;b=j*n+(k+1)%n;c=a+n;d=b+n
@@ -291,7 +295,7 @@ def report_asset(objects,armature):
         unweighted=sum(sum(g.weight for g in p.groups)<.999 or sum(g.weight for g in p.groups)>1.001 for p in obj.data.vertices)
         out.append(dict(name=obj.name,vertices=len(obj.data.vertices),triangles=len(obj.data.loop_triangles),boundaryEdges=boundaries,
             nonmanifoldEdges=nonmanifold,degenerateFaces=degenerate,invalidVertices=invalid,invalidWeights=unweighted,uvLayers=len(obj.data.uv_layers)))
-    return {'candidate':'SERA_DCC_V4','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
+    return {'candidate':'SERA_DCC_V5_TOPOLOGY','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
         'reference':'public/reference/female-turnaround.jpeg','heightTargetMeters':1.68,'triangleTarget':11500,
         'vertices':sum(a['vertices'] for a in out),'triangles':sum(a['triangles'] for a in out),'bones':len(armature.data.bones),'objects':out}
 
@@ -306,16 +310,22 @@ def main():
     for b in armature.pose.bones:b.matrix_basis.identity()
     bpy.context.view_layer.update()
     palette={name:mat('SERA_'+name,code,r,m) for name,code,r,m in [
-        ('skin',0xd6a086,.66,0),('blue',0x2044c6,.73,0),('black',0x202127,.82,0),
+        ('skin',0xd6a086,.66,0),('lip',0xba7969,.72,0),('lipCrease',0x78473f,.8,0),('blue',0x2044c6,.73,0),('black',0x202127,.82,0),
         ('steel',0xc6cbd7,.39,.48),('hair',0x292321,.86,0),('hairShade',0x221d1b,.88,0),('hairHighlight',0x352d29,.83,0),('eye',0xddd6ce,.38,0),('iris',0x624331,.35,0),('pupil',0x0b0908,.35,0)]}
     reduction=simplify_source(body)
     print('SERA_DECIMATION',json.dumps(reduction))
     body_parts,bvh,head_name,low,high=make_body(body,armature,palette)
-    for obj in body_parts:
-        if obj.name=='SERA_Skin':face_normals(obj)
+    original_skin=next(o for o in body_parts if o.name=='SERA_Skin')
+    eyes=next(o for o in bpy.context.scene.objects if o.type=='MESH' and o.name.lower()=='eyes')
+    skin_index=body_parts.index(original_skin)
+    new_skin,face_topology=retopologize_face(original_skin,eyes,armature,head_name,palette,mesh_object)
+    body_parts[skin_index]=new_skin
+    face_normals(new_skin)
+    new_head_bvh=head_surface(new_skin)
+    fringe,fringe_topology=make_fringe(new_head_bvh,head_name,armature,palette,mesh_object)
     face=[]
     for o in list(bpy.context.scene.objects):
-        if o.type!='MESH' or o in body_parts:continue
+        if o.type!='MESH' or o in body_parts or o==fringe:continue
         name=o.name.lower()
         if 'eye' not in name and 'brow' not in name:continue
         o.data.materials.clear()
@@ -326,7 +336,7 @@ def main():
             paint_eyes(o)
         for p in o.data.polygons:p.use_smooth=True
         face.append(o)
-    assets=body_parts+face+make_hair(bvh,head_name,low,high,armature,palette)+make_accessories(armature,palette,head_name,high)
+    assets=body_parts+face+[fringe]+make_hair(bvh,head_name,low,high,armature,palette)+make_accessories(armature,palette,head_name,high)
     for obj in assets:
         # Keep original body triangle winding through the cut; only new
         # accessory meshes require normal recalculation.
@@ -343,6 +353,8 @@ def main():
     bpy.context.view_layer.update()
     report=report_asset(assets,armature)
     report['simplificationAttempts']=reduction
+    report['facialTopology']=face_topology
+    report['fringeTopology']=fringe_topology
     report['triangleBudgetMet']=report['triangles']<=report['triangleTarget']
     with open(os.path.join(out,'sera-dcc-report.json'),'w') as f:json.dump(report,f,indent=2)
     if any(a['invalidVertices'] or a['invalidWeights'] or a['nonmanifoldEdges'] or a['degenerateFaces'] for a in report['objects']):

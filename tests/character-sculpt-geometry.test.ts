@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { sculptHeadLateralX, conformingTorsoMix } from "../src/game/quaternius-outfit-skin";
-import { sculptedHairLock, sculptedPanel, sculptedHairCap } from "../src/game/character-sculpt-geometry";
+import { sculptedHairLock, sculptedPanel, sculptedHairCap, sculptedPonytail } from "../src/game/character-sculpt-geometry";
 
 test("sculpted accessory lofts are closed, finite, outward-wound and inexpensive", () => {
   for (const geometry of [sculptedHairLock(.05,.12,.026,.004), sculptedPanel(.07,.15,.015,.9,1)]) {
@@ -77,4 +77,28 @@ test("conforming garment palette remains bounded and fades out at torso joints",
     assert.ok(Object.values(mix).every(v=>Number.isFinite(v)&&v>=0&&v<=1));
     assert.deepEqual(mix,conformingTorsoMix(1-u*2,u,u*.75));
   }
+});
+
+
+test("continuous ponytail is closed, tapered, bounded and cheaper than three separate locks",()=>{
+  const g=sculptedPonytail(), p=g.attributes.position, ix=g.index!;
+  const edges=new Map<string,number>();
+  let volume=0;
+  for(let i=0;i<ix.count;i+=3){
+    const t=[ix.getX(i),ix.getX(i+1),ix.getX(i+2)];
+    for(let j=0;j<3;j++){
+      const a=t[j],b=t[(j+1)%3],k=a<b?a+":"+b:b+":"+a;
+      edges.set(k,(edges.get(k)??0)+1);
+    }
+    const a=new THREE.Vector3().fromBufferAttribute(p,t[0]);
+    const b=new THREE.Vector3().fromBufferAttribute(p,t[1]);
+    const c=new THREE.Vector3().fromBufferAttribute(p,t[2]);
+    volume+=a.dot(b.cross(c))/6;
+  }
+  assert.ok([...edges.values()].every(n=>n===2));
+  assert.ok(volume>0);
+  assert.ok(ix.count/3<240);
+  assert.ok(g.boundingBox!.min.y>=-.113 && g.boundingBox!.max.y<=.095);
+  assert.ok(g.boundingBox!.min.z>=-.19 && g.boundingBox!.max.z<-.03);
+  g.dispose();
 });

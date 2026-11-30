@@ -1,7 +1,7 @@
 import * as THREE from "three";
 const smooth=THREE.MathUtils.smoothstep;
-export const SERA_REFERENCE_VERSION="SERA_TURNAROUND_V1";
-const BLUE=new THREE.Color(0x193cb7), DARK=new THREE.Color(0x202127), STEEL=new THREE.Color(0xc6cbd7);
+export const SERA_REFERENCE_VERSION="SERA_TURNAROUND_V2";
+const BLUE=new THREE.Color(0x193cb7), STEEL=new THREE.Color(0xc6cbd7);
 
 export interface ReferenceRegion {skin:number;blue:number;dark:number;}
 
@@ -47,23 +47,24 @@ export function buildSeraReferenceGarment(boneNames:readonly string[]):THREE.Buf
     const thigh=sign>0?"thigh_l":"thigh_r";
     for(const back of [false,true]){
       const rows=[
-        {y:1.065,inner:.008,outer:.126,z:back?-.123:.098,w:0},
-        {y:1.005,inner:.011,outer:.166,z:back?-.171:.107,w:.10},
-        {y:.895,inner:.018,outer:.181,z:back?-.174:.116,w:.48},
-        {y:.755,inner:.026,outer:.158,z:back?-.139:.107,w:.83},
+        {y:1.065,inner:.006,outer:.137,z:back?-.135:.109,w:0},
+        {y:1.015,inner:.009,outer:.165,z:back?-.184:.132,w:.35},
+        {y:.920,inner:.013,outer:.180,z:back?-.194:.143,w:.94},
+        {y:.810,inner:.017,outer:.170,z:back?-.170:.130,w:1},
+        {y:.680,inner:.022,outer:.154,z:back?-.145:.116,w:1},
       ];
       const start=pos.length/3;
       for(let j=0;j<rows.length;j++){
         const r=rows[j];
         for(let k=0;k<3;k++){
           const t=k/2,x=sign*THREE.MathUtils.lerp(r.inner,r.outer,t);
-          const z=r.z+(back?-1:1)*(k===1?.016:k===2?-.018:0);
-          const y=r.y+(j===3?(k===2?.045:0):0);
+          const z=r.z+(back?-1:1)*(k===1?.017:k===2?-.009:0);
+          const y=r.y+(j===rows.length-1?(k===2?.055:0):0);
           const color=BLUE.clone().multiplyScalar(k===1?1.07:k===2?.74:.93);
           vertex([x,y,z],color,["pelvis",1-r.w,thigh,r.w]);
         }
       }
-      for(let j=0;j<3;j++)for(let k=0;k<2;k++){
+      for(let j=0;j<rows.length-1;j++)for(let k=0;k<2;k++){
         const a=start+j*3+k,b=a+1,c=a+3,d=c+1;
         if((sign>0)!==back)ix.push(a,c,b,b,c,d);else ix.push(a,b,c,b,d,c);
       }

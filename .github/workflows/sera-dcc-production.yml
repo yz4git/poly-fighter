@@ -64,6 +64,10 @@ jobs:
           assert report['fringeTopology']['closed'] and report['fringeTopology']['rails']>=19
           assert any('SERA_Skin_Retopo' in m.get('name','') for m in gltf['meshes'])
           assert any('SERA_Fringe_AuthoredRails' in m.get('name','') for m in gltf['meshes'])
+          assert report['browTopology']=={'vertices':42,'quads':24}, 'unexpected brow mesh'
+          assert any('SERA_Brows_Authored' in m.get('name','') for m in gltf['meshes'])
+          assert not any(m.get('name','')=='Eyebrows' for m in gltf['meshes']), 'legacy eyebrows still exported'
+          assert triangles<=report['triangleTarget'], 'V6 triangle budget exceeded'
           # Inspect actual binary weights, not only attribute names.
           bin_start=20+count+8
           checked=0

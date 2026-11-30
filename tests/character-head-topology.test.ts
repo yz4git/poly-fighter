@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { refineRigidHeadGeometry } from "../src/game/character-head-topology";
 
@@ -69,3 +70,65 @@ test("coincident UV seams never split on only one side",()=>{
   assert.equal(refineRigidHeadGeometry(original,()=>false),null);
   g.dispose();original.dispose();
 });
+
+
+type Accessor={type:string;componentType:number;count:number;bufferView:number;byteOffset?:number;normalized?:boolean};
+type Gltf={accessors:Accessor[];bufferViews:{byteOffset?:number;byteStride?:number}[];
+  meshes:{primitives:{indices:number;attributes:Record<string,number>;material:number}[]}[];
+  materials:{name:string}[];skins:{joints:number[]}[];nodes:{name:string}[]};
+
+for(const sex of ["male","female"] as const){
+  test(`actual ${sex} body refinement is bounded and keeps the original mesh prefix`,()=>{
+    const bytes=readFileSync(new URL(`../public/models/quaternius/ubc-superhero-${sex}-flat.glb`,import.meta.url));
+    const len=bytes.readUInt32LE(12);
+    const gltf=JSON.parse(bytes.toString("utf8",20,20+len)) as Gltf;
+    function read(index:number){
+      const a=gltf.accessors[index],view=gltf.bufferViews[a.bufferView];
+      const n=({SCALAR:1,VEC2:2,VEC3:3,VEC4:4} as Record<string,number>)[a.type];
+      const size=a.componentType===5121?1:a.componentType===5123?2:4;
+      const start=28+len+(view.byteOffset??0)+(a.byteOffset??0);
+      const values=Array.from({length:a.count*n},(_,i)=>{
+        const o=start+Math.floor(i/n)*(view.byteStride??n*size)+(i%n)*size;
+        if(a.componentType===5126)return bytes.readFloatLE(o);
+        if(a.componentType===5125)return bytes.readUInt32LE(o);
+        if(a.componentType===5123)return bytes.readUInt16LE(o)/(a.normalized?65535:1);
+        if(a.componentType===5121)return bytes.readUInt8(o)/(a.normalized?255:1);
+        throw new Error("Unsupported fixture accessor");
+      });
+      return {n,values};
+    }
+    const primitive=gltf.meshes.flatMap(m=>m.primitives).find(p=>/MI_Superhero_/.test(gltf.materials[p.material].name));
+    assert.ok(primitive);
+    const head=gltf.skins[0].joints.findIndex(i=>gltf.nodes[i].name==="Head");
+    assert.ok(head>=0);
+    const g=new THREE.BufferGeometry();
+    for(const [key,name] of [["POSITION","position"],["NORMAL","normal"],["TEXCOORD_0","uv"],["JOINTS_0","skinIndex"],["WEIGHTS_0","skinWeight"]]){
+      const a=read(primitive.attributes[key]);
+      g.setAttribute(name,name==="skinIndex"?new THREE.Uint16BufferAttribute(a.values,a.n):new THREE.Float32BufferAttribute(a.values,a.n));
+    }
+    g.setIndex(read(primitive.indices).values);
+    const joints=g.attributes.skinIndex,weights=g.attributes.skinWeight;
+    const rigid=(i:number)=>{
+      let h=0,o=0;
+      const js=[joints.getX(i),joints.getY(i),joints.getZ(i),joints.getW(i)];
+      const ws=[weights.getX(i),weights.getY(i),weights.getZ(i),weights.getW(i)];
+      for(let k=0;k<4;k++)if(js[k]===head)h+=ws[k];else o+=ws[k];
+      return h>=.99999&&o<=1e-6;
+    };
+    const out=refineRigidHeadGeometry(g,rigid);
+    assert.ok(out);
+    const n=g.attributes.position.count;
+    const expected=sex==="male"?{addedVertices:614,addedTriangles:1176}:{addedVertices:1194,addedTriangles:2328};
+    assert.deepEqual(out.userData.headRefinement,expected);
+    assert.ok(out.index!.count/g.index!.count<1.25);
+    for(const name of Object.keys(g.attributes)){
+      assert.deepEqual(Array.from(out.attributes[name].array).slice(0,n*g.attributes[name].itemSize),Array.from(g.attributes[name].array));
+    }
+    for(let i=n;i<out.attributes.position.count;i++){
+      const p=out.attributes.position;
+      assert.ok(p.getY(i)>1.5);
+      assert.ok([p.getX(i),p.getY(i),p.getZ(i)].every(Number.isFinite));
+    }
+    out.dispose();g.dispose();
+  });
+}

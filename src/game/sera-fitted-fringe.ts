@@ -23,22 +23,31 @@ export function buildSeraFittedFringe(source:THREE.BufferGeometry,headIndex:numb
   try{
     for(const lock of LOCKS){
       const start=pos.length/3;
-      for(let row=0;row<lock.length;row++){
-        const [x,y,w]=lock[row];
-        for(let k=-1;k<=1;k++){
-          const px=x+k*w;
+      // The coarse strip penetrated the face between its sampled vertices.
+      // Four longitudinal and four transverse intervals sample the curved
+      // original head while retaining the three distinct tapered locks.
+      const subdivisions=4,columns=4,stride=columns+1;
+      const segments=(lock.length-1)*subdivisions;
+      for(let row=0;row<=segments;row++){
+        const q=Math.min(lock.length-2,Math.floor(row/subdivisions));
+        const t=row/subdivisions-q;
+        const [a,b]=[lock[q],lock[q+1]];
+        const x=THREE.MathUtils.lerp(a[0],b[0],t);
+        const y=THREE.MathUtils.lerp(a[1],b[1],t);
+        const w=THREE.MathUtils.lerp(a[2],b[2],t);
+        for(let k=0;k<=columns;k++){
+          const u=2*k/columns-1,px=x+u*w;
           origin.set(px,y,.30);ray.set(origin,direction);
           const hit=ray.intersectObject(probe,false)[0];
-          // Abort instead of displaying a detached lock if the source changed.
           if(!hit)return null;
-          const lift=k===0?.010:.004;
+          const lift=.004+.006*(1-Math.abs(u));
           pos.push(px,y,hit.point.z+lift);
-          const c=base.clone().multiplyScalar(k===0?1.22:k===-1?.91:1.02);
+          const c=base.clone().multiplyScalar(1.22-.24*Math.abs(u)-.055*u);
           col.push(c.r,c.g,c.b);joints.push(headIndex,0,0,0);weights.push(1,0,0,0);
         }
       }
-      for(let row=0;row<lock.length-1;row++)for(let k=0;k<2;k++){
-        const a=start+row*3+k,b=a+1,c=a+3,d=c+1;
+      for(let row=0;row<segments;row++)for(let k=0;k<columns;k++){
+        const a=start+row*stride+k,b=a+1,c=a+stride,d=c+1;
         indices.push(a,c,b,b,c,d);
       }
     }

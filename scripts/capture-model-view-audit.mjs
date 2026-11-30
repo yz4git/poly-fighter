@@ -243,6 +243,38 @@ try {
   const seraAfterLoad = await waitForModelView(sessionId, "SERA");
   const motionReady = await waitForMotionViewer(sessionId);
   await screenshot(sessionId, `${outputDir}/model-view-sera.png`);
+  // Capture the same frozen pose from four exact azimuths. Hide the
+  // transport overlay only while taking inspection screenshots.
+  const viewReady = await execute(sessionId, `
+    document.querySelector('button[aria-label="Pause motion"]')?.click();
+    const panel = document.querySelector('[aria-label="Motion Viewer"]');
+    if (!panel) return false;
+    panel.style.visibility = 'hidden';
+    return true;
+  `);
+  if (!viewReady) throw new Error("Turnaround audit controls unavailable");
+  try {
+    for (const [name, yaw] of [["FRONT",0],["THREE_QUARTER",Math.PI/4],["SIDE",Math.PI/2],["BACK",Math.PI],["FACE",0],["FACE_SIDE",Math.PI/2]]) {
+      const result=await execute(sessionId,`
+        const name=arguments[0];
+        const button=document.querySelector('button[aria-label="Turnaround '+name+'"]');
+        if(!button)return null;
+        button.click();
+        const canvas=document.querySelector('section[aria-label="Model View"] canvas');
+        return {view:canvas?.dataset.turnaroundView,yaw:Number(canvas?.dataset.turnaroundYaw)};
+      `,[name]);
+      if(result?.view!==name||Math.abs(result.yaw-yaw)>1e-6)throw new Error("Turnaround camera mismatch: "+JSON.stringify(result));
+      await delay(220);
+      await screenshot(sessionId,`${outputDir}/sera-turnaround-${name.toLowerCase()}.png`);
+    }
+  } finally {
+    await execute(sessionId,`
+      const panel=document.querySelector('[aria-label="Motion Viewer"]');
+      if(panel)panel.style.visibility='';
+    `);
+    await clickButton(sessionId,"RESET VIEW");
+  }
+
   const proceduralPower = await poseMotionViewer(sessionId, "PF_Power_R", 0.5);
   if (proceduralPower.clip !== "PF_Power_R" || Math.abs(proceduralPower.timeline - 500) > 2 || !proceduralPower.paused) {
     throw new Error(`Motion Viewer did not hold PF_Power_R at 50%: ${JSON.stringify(proceduralPower)}`);

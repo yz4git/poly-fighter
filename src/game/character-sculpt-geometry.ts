@@ -95,3 +95,20 @@ export function sculptedPonytail():THREE.BufferGeometry {
     {y:.094,width:.014,depth:.016,x:.001,z:-.043},
   ],HAIR);
 }
+
+
+/** High tied ponytail inspired by the front/side/back turnaround.
+ * A raised bend at the tie, wider midsection, and descending tapered tail. */
+export function sculptedReferencePonytail():THREE.BufferGeometry {
+  return loft([
+    {y:-.168,width:.004,depth:.005,x:.007,z:-.112},
+    {y:-.137,width:.022,depth:.021,x:.005,z:-.117},
+    {y:-.101,width:.034,depth:.033,x:.001,z:-.114},
+    {y:-.057,width:.043,depth:.041,x:-.001,z:-.105},
+    {y:-.010,width:.049,depth:.046,x:-.001,z:-.091},
+    {y:.035,width:.050,depth:.044,x:0,z:-.080},
+    {y:.073,width:.048,depth:.038,x:.001,z:-.070},
+    {y:.108,width:.040,depth:.033,x:.001,z:-.055},
+    {y:.127,width:.029,depth:.025,x:0,z:-.038},
+  ],HAIR);
+}

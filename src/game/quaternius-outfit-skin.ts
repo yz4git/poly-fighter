@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { smoothSeraFaceNormals } from "./sera-face-normals";
+import { attachSeraFittedFringe } from "./sera-fitted-fringe";
+import { installSeraReferenceSurface } from "./sera-reference-surface";
+import { seraReferenceRegion, seraReferenceChestZ, seraReferenceJawX, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
 import { fighterVisualIdentity } from "./character-visual-identity";
 import { garmentCoordinate, garmentMask, tailoredGarmentPosition, installTailoredGarmentMaterial, type GarmentBounds } from "./character-tailored-outfit";
 import { refineRigidHeadGeometry } from "./character-head-topology";
@@ -269,6 +273,8 @@ function applyWeightedOutfitColors(
   }
 
   const palette = outfitPalette(definition);
+  const isReferenceSera=fighterVisualIdentity(definition).id==="SERA";
+  const referenceBlue=new THREE.Color(0x193cb7),referenceDark=new THREE.Color(0x202127);
   const colors = new Float32Array(position.count * 3);
   const headWeights = new Float32Array(position.count);
   const torsoWeights = new Float32Array(position.count);
@@ -325,6 +331,8 @@ function applyWeightedOutfitColors(
   const tailored = Object.values(garmentBounds).every(Number.isFinite) &&
     garmentBounds.halfWidth > .001 && garmentBounds.halfDepth > .001 &&
     garmentBounds.maxY-garmentBounds.minY > .001 && garmentBounds.height > .001;
+  const referenceRest=isReferenceSera?new Float32Array(position.count*3):null;
+  const referenceRegions=isReferenceSera?new Float32Array(position.count*4):null;
   const outfitCoords = new Float32Array(position.count*3);
   const outfitMasks = new Float32Array(position.count*2);
   const rest = new THREE.Vector3(), coord = new THREE.Vector3();
@@ -337,11 +345,21 @@ function applyWeightedOutfitColors(
     blended.setRGB(0, 0, 0);
     let totalWeight = 0;
     let skinWeightTotal = 0;
+    let armWeight=0,thighWeight=0,pelvisWeight=0,calfWeight=0,footWeight=0,neckWeight=0;
     for (let slot = 0; slot < 4; slot += 1) {
       const weight = Math.max(0, skinWeightAt(skinWeight, vertex, slot));
       if (weight <= 1e-5) continue;
       const boneIndex = skinIndexAt(skinIndex, vertex, slot);
       const boneName = mesh.skeleton.bones[boneIndex]?.name ?? "root";
+      if(isReferenceSera){
+        const name=normalizedBoneName(boneName);
+        if(/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name))armWeight+=weight;
+        if(name.startsWith("thigh"))thighWeight+=weight;
+        if(name==="pelvis")pelvisWeight+=weight;
+        if(name.startsWith("neck"))neckWeight+=weight;
+        if(name.startsWith("calf"))calfWeight+=weight;
+        if(/^(foot|ball)/.test(name))footWeight+=weight;
+      }
       const tone = quaterniusOutfitToneForBoneName(boneName, definition.archetype);
       const toneColor = colorForTone(palette, tone);
       blended.r += toneColor.r * weight;
@@ -377,6 +395,16 @@ function applyWeightedOutfitColors(
       blended.lerp(garment, mix.coverage);
     }
 
+    if(referenceRest&&referenceRegions){
+      referenceRest.set([position.getX(vertex),position.getY(vertex),position.getZ(vertex)],vertex*3);
+      referenceRegions.set([headWeights[vertex]+neckWeight,armWeight,torsoWeights[vertex]+pelvisWeight,thighWeight],vertex*4);
+    }
+    if(isReferenceSera&&hairMix===0){
+      const region=seraReferenceRegion(position.getX(vertex),position.getY(vertex),position.getZ(vertex),
+        headWeights[vertex],armWeight,thighWeight,torsoWeights[vertex]+pelvisWeight,calfWeight,footWeight);
+      blended.lerp(referenceDark,region.dark).lerp(referenceBlue,region.blue).lerp(palette.skin,region.skin);
+      skinWeightTotal=Math.max(skinWeightTotal,region.skin);
+    }
     if (tailored) {
       rest.fromBufferAttribute(position,vertex);
       garmentCoordinate(rest,garmentBounds,coord);
@@ -394,6 +422,16 @@ function applyWeightedOutfitColors(
   }
 
   setInstanceOutfitColors(mesh, colors);
+  if(referenceRest&&referenceRegions){
+    mesh.geometry.setAttribute("pfSeraRest",new THREE.BufferAttribute(referenceRest,3));
+    mesh.geometry.setAttribute("pfSeraRegion",new THREE.BufferAttribute(referenceRegions,4));
+    for(const material of materials){
+      if(material instanceof THREE.MeshStandardMaterial&&!shouldKeepAuthoredMaterial(mesh,material)){
+        installSeraReferenceSurface(material,palette.skin);
+        material.flatShading=false;
+      }
+    }
+  }
   if (tailored) {
     mesh.geometry.setAttribute("pfOutfitCoord",new THREE.BufferAttribute(outfitCoords,3));
     mesh.geometry.setAttribute("pfOutfitMask",new THREE.BufferAttribute(outfitMasks,2));
@@ -416,9 +454,25 @@ function applyWeightedOutfitColors(
     mesh.userData.tailoredGarmentVertices=fittedVertices;
     for (const material of materials) {
       if (material instanceof THREE.MeshStandardMaterial && !shouldKeepAuthoredMaterial(mesh,material)) {
-        installTailoredGarmentMaterial(material,definition.archetype,fighterVisualIdentity(definition));
+        if(!isReferenceSera)installTailoredGarmentMaterial(material,definition.archetype,fighterVisualIdentity(definition));
+        // The reference calls for readable faceted planes rather than a glossy doll.
+        if(isReferenceSera)material.flatShading=false;
       }
     }
+  }
+  if(isReferenceSera){
+    const p=mesh.geometry.getAttribute("position");
+    let corrected=0;
+    for(let i=0;i<p.count;i++){
+      const z=p.getZ(i),next=seraReferenceChestZ(p.getX(i),p.getY(i),z,torsoWeights[i]);
+      if(Math.abs(next-z)>1e-7){p.setZ(i,next);corrected++;}
+    }
+    if(corrected){
+      p.needsUpdate=true;
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.computeBoundingSphere();
+    }
+    mesh.userData.seraReferenceChestVertices=corrected;
   }
   // The geometry is now private to this fighter. Adjust only dominant Head
   // vertices on the side of the lower face, without touching the skeleton.
@@ -427,15 +481,16 @@ function applyWeightedOutfitColors(
     const normals = mesh.geometry.getAttribute("normal");
     const source = new THREE.Vector3(), normal = new THREE.Vector3();
     const target = new THREE.Vector3(), adjustedNormal = new THREE.Vector3();
+    const jawProfile = isReferenceSera ? seraReferenceJawX : sculptHeadLateralX;
     let changed = 0;
     for (let vertex = 0; vertex < sculpted.count; vertex++) {
       if (headWeights[vertex] <= .65) continue;
       source.fromBufferAttribute(sculpted, vertex);
-      profilePosition(source, headBounds, headWeights[vertex], definition.archetype, sculptHeadLateralX, target);
+      profilePosition(source, headBounds, headWeights[vertex], definition.archetype, jawProfile, target);
       if (source.distanceToSquared(target) <= 1e-14) continue;
       if (normals) {
         normal.fromBufferAttribute(normals, vertex);
-        profileNormal(source, normal, headBounds, headWeights[vertex], definition.archetype, sculptHeadLateralX, adjustedNormal);
+        profileNormal(source, normal, headBounds, headWeights[vertex], definition.archetype, jawProfile, adjustedNormal);
         normals.setXYZ(vertex, adjustedNormal.x, adjustedNormal.y, adjustedNormal.z);
       }
       sculpted.setXYZ(vertex, target.x, target.y, target.z);
@@ -449,6 +504,7 @@ function applyWeightedOutfitColors(
       mesh.userData.sculptedHeadVertexCount = changed;
     }
   }
+  if(isReferenceSera)mesh.userData.seraSmoothedFaceNormals=smoothSeraFaceNormals(mesh.geometry,headWeights);
   mesh.geometry.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   mesh.userData.quaterniusOutfitMaterialCount = outfitMaterials;
@@ -464,6 +520,7 @@ function installOnPolishedHost(visual: FighterVisual, definition: FighterDefinit
   if (!host.userData.characterGraphicsPolish) return false;
   if (host.userData.quaterniusOutfitSkin === QUATERNIUS_OUTFIT_SKIN_ID) return true;
 
+  const referenceBodies:THREE.SkinnedMesh[]=[];
   let bodyMeshes = 0;
   let outfitMaterials = 0;
   let recoloredVertices = 0;
@@ -472,10 +529,11 @@ function installOnPolishedHost(visual: FighterVisual, definition: FighterDefinit
   let clothingVertices = 0;
   host.traverse((object) => {
     const mesh = object as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || mesh.userData.seraReferenceLayer) return;
     const result = applyWeightedOutfitColors(mesh, definition);
     if (!result) return;
     bodyMeshes += 1;
+    if(fighterVisualIdentity(definition).id==="SERA"&&result.vertices>3000)referenceBodies.push(mesh);
     outfitMaterials += result.outfitMaterials;
     recoloredVertices += result.vertices;
     skinVertices += result.skinVertices;
@@ -484,6 +542,10 @@ function installOnPolishedHost(visual: FighterVisual, definition: FighterDefinit
   });
 
   if (bodyMeshes === 0 || outfitMaterials === 0 || recoloredVertices === 0) return false;
+  for(const body of referenceBodies){
+    if(attachSeraReferenceGarment(body))visual.root.userData.seraReferenceVersion=SERA_REFERENCE_VERSION;
+    if(attachSeraFittedFringe(body))visual.root.userData.seraFittedFringe=true;
+  }
   host.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   visual.root.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   visual.root.userData.quaterniusOutfitSkinBodyMeshes = bodyMeshes;

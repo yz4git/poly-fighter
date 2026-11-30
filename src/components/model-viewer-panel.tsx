@@ -188,6 +188,15 @@ export function ModelViewerPanel({ quality, onBack }: ModelViewerPanelProps) {
             </button>
           );
         })}
+        <div aria-label="Turnaround views" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:4}}>
+          {(["FRONT","THREE_QUARTER","SIDE","BACK","FACE","FACE_SIDE"] as const).map(view=>(
+            <button key={view} type="button" aria-label={`Turnaround ${view}`}
+              onClick={()=>viewerRef.current?.setTurnaroundView(view)}
+              style={{...transportButtonStyle,minWidth:0,padding:"6px 3px"}}>
+              {view==="THREE_QUARTER"?"3/4":view==="FACE_SIDE"?"PROFILE":view}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={() => viewerRef.current?.reset()}

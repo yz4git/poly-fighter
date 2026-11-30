@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { slimSeraBrows } from "./sera-fitted-fringe";
 import { fighterVisualIdentity } from "./character-visual-identity";
 import { createEyeColors } from "./character-eye-pigment";
 import { tpsRecoveryClipPhase, TPS_THROW_BREAK_POSE_TICKS, TPS_UKEMI_POSE_TICKS } from "./tps-throw-ukemi";
@@ -265,6 +266,10 @@ function cloneAndStyleModel(
       return next;
     });
     mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
+    if(fighterVisualIdentity(definition).id==="SERA"&&/eyebrows/i.test(mesh.name)){
+      mesh.geometry=mesh.geometry.clone();
+      slimSeraBrows(mesh.geometry);
+    }
     // The supplied eye material has no iris texture and all-white vertex colors.
     // Preserve the actual skinned eyeball, but replace its pigment per fighter.
     if (cloned.every(material => /(?:^|_)eyes?$/i.test(material.name))

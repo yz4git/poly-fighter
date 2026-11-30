@@ -255,6 +255,16 @@ export class ModelViewer {
     this.fitModel(true);
   }
 
+  /** Fixed camera presets for inspecting actual geometry without auto-orbit. */
+  setTurnaroundView(view: "FRONT" | "THREE_QUARTER" | "SIDE" | "BACK"): void {
+    this.userMoved = true;
+    this.yaw = { FRONT: 0, THREE_QUARTER: Math.PI / 4, SIDE: Math.PI / 2, BACK: Math.PI }[view];
+    this.pitch = 0;
+    this.fitModel(true);
+    this.renderer.domElement.dataset.turnaroundView = view;
+    this.renderer.domElement.dataset.turnaroundYaw = String(this.yaw);
+  }
+
   setMotionClip(name: string): void {
     this.motionController?.setClip(name);
     this.emitMotionState(true);

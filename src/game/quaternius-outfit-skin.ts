@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { installSeraReferenceSurface } from "./sera-reference-surface";
 import { seraReferenceRegion, seraReferenceChestZ, seraReferenceJawX, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
 import { fighterVisualIdentity } from "./character-visual-identity";
 import { garmentCoordinate, garmentMask, tailoredGarmentPosition, installTailoredGarmentMaterial, type GarmentBounds } from "./character-tailored-outfit";
@@ -328,6 +329,8 @@ function applyWeightedOutfitColors(
   const tailored = Object.values(garmentBounds).every(Number.isFinite) &&
     garmentBounds.halfWidth > .001 && garmentBounds.halfDepth > .001 &&
     garmentBounds.maxY-garmentBounds.minY > .001 && garmentBounds.height > .001;
+  const referenceRest=isReferenceSera?new Float32Array(position.count*3):null;
+  const referenceRegions=isReferenceSera?new Float32Array(position.count*4):null;
   const outfitCoords = new Float32Array(position.count*3);
   const outfitMasks = new Float32Array(position.count*2);
   const rest = new THREE.Vector3(), coord = new THREE.Vector3();
@@ -340,7 +343,7 @@ function applyWeightedOutfitColors(
     blended.setRGB(0, 0, 0);
     let totalWeight = 0;
     let skinWeightTotal = 0;
-    let armWeight=0,thighWeight=0,pelvisWeight=0,calfWeight=0,footWeight=0;
+    let armWeight=0,thighWeight=0,pelvisWeight=0,calfWeight=0,footWeight=0,neckWeight=0;
     for (let slot = 0; slot < 4; slot += 1) {
       const weight = Math.max(0, skinWeightAt(skinWeight, vertex, slot));
       if (weight <= 1e-5) continue;
@@ -351,6 +354,7 @@ function applyWeightedOutfitColors(
         if(/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name))armWeight+=weight;
         if(name.startsWith("thigh"))thighWeight+=weight;
         if(name==="pelvis")pelvisWeight+=weight;
+        if(name.startsWith("neck"))neckWeight+=weight;
         if(name.startsWith("calf"))calfWeight+=weight;
         if(/^(foot|ball)/.test(name))footWeight+=weight;
       }
@@ -389,6 +393,10 @@ function applyWeightedOutfitColors(
       blended.lerp(garment, mix.coverage);
     }
 
+    if(referenceRest&&referenceRegions){
+      referenceRest.set([position.getX(vertex),position.getY(vertex),position.getZ(vertex)],vertex*3);
+      referenceRegions.set([headWeights[vertex]+neckWeight,armWeight,torsoWeights[vertex]+pelvisWeight,thighWeight],vertex*4);
+    }
     if(isReferenceSera&&hairMix===0){
       const region=seraReferenceRegion(position.getX(vertex),position.getY(vertex),position.getZ(vertex),
         headWeights[vertex],armWeight,thighWeight,torsoWeights[vertex]+pelvisWeight,calfWeight,footWeight);
@@ -412,6 +420,16 @@ function applyWeightedOutfitColors(
   }
 
   setInstanceOutfitColors(mesh, colors);
+  if(referenceRest&&referenceRegions){
+    mesh.geometry.setAttribute("pfSeraRest",new THREE.BufferAttribute(referenceRest,3));
+    mesh.geometry.setAttribute("pfSeraRegion",new THREE.BufferAttribute(referenceRegions,4));
+    for(const material of materials){
+      if(material instanceof THREE.MeshStandardMaterial&&!shouldKeepAuthoredMaterial(mesh,material)){
+        installSeraReferenceSurface(material,palette.skin);
+        material.flatShading=true;
+      }
+    }
+  }
   if (tailored) {
     mesh.geometry.setAttribute("pfOutfitCoord",new THREE.BufferAttribute(outfitCoords,3));
     mesh.geometry.setAttribute("pfOutfitMask",new THREE.BufferAttribute(outfitMasks,2));
@@ -434,7 +452,7 @@ function applyWeightedOutfitColors(
     mesh.userData.tailoredGarmentVertices=fittedVertices;
     for (const material of materials) {
       if (material instanceof THREE.MeshStandardMaterial && !shouldKeepAuthoredMaterial(mesh,material)) {
-        installTailoredGarmentMaterial(material,definition.archetype,fighterVisualIdentity(definition));
+        if(!isReferenceSera)installTailoredGarmentMaterial(material,definition.archetype,fighterVisualIdentity(definition));
         // The reference calls for readable faceted planes rather than a glossy doll.
         if(isReferenceSera)material.flatShading=true;
       }

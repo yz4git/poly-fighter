@@ -269,10 +269,10 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
   if(identity.id==="SERA"){
     // The new skinned reference layer owns the collar/apron/arm guards.
     // Retain only the head-attached pieces; no duplicate rigid boots or gloves.
+    hair.roughness=.86;hair.metalness=0;
     const tie=heroMaterial(0x193cb7,.02,.58);
     for(const m of [primary,accent,clothLight,clothPrimary,clothDark])m.dispose();
     const specs:FollowerSpec[]=[
-      {name:"ubc-sera-identity-hair",boneNames:["Head","head"],geometry:createIdentityHair("SERA"),material:hair,offset:[0,0,0]},
       {name:"ubc-sera-reference-ponytail",boneNames:["Head","head"],geometry:sculptedReferencePonytail(),material:hair,offset:[0,0,0]},
       {name:"ubc-sera-reference-hair-tie",boneNames:["Head","head"],geometry:new THREE.TorusGeometry(.018,.0035,4,12).rotateX(Math.PI/2),material:tie,offset:[0,.117,-.043]},
     ];

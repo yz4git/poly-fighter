@@ -165,7 +165,7 @@ def make_hair(bvh,head_name,low,high,armature,palette):
         direction=Vector((math.sin(theta)*math.sin(angle),-math.sin(theta)*math.cos(angle),math.cos(theta)))
         hit=bvh.ray_cast(center+direction*.35,-direction,.70)[0]
         if hit is None: raise RuntimeError('Scalp fitting ray missed: '+str((theta,angle)))
-        ridge=.004+.008*(.5+.5*math.cos(angle*5+theta*6))*math.sin(math.pi*t)
+        ridge=.0035+.0085*(.5+.5*math.cos(angle*5+theta*8))*math.sin(math.pi*t)*(.65+.35*max(0,math.cos(angle)))
         return hit+direction*ridge
     points.append(sample(0,0,0))
     for row in range(1,rings+1):
@@ -175,7 +175,11 @@ def make_hair(bvh,head_name,low,high,armature,palette):
             front=max(0.,math.cos(a))
             # Sweep from crown into a pointed diagonal fringe and temple.
             back=max(0.,-math.cos(a))
-            end=math.radians(max(60,min(112,88+24*back-25*front+front*(15*math.sin(a*2)+10*math.sin(a*3)))))
+            # Preserve the eyes; allow one pointed diagonal sweep but not
+            # the previous broad fringe across the eyelid.
+            edge=88+24*back-25*front+front*(14*math.sin(a*2)+6*math.sin(a*3))
+            if front>.52:edge=min(edge,77+3*(1-front))
+            end=math.radians(max(56,min(112,edge)))
             points.append(sample(end*t,a,t))
     for i in range(sectors):
         faces.append((0,1+i,1+(i+1)%sectors))
@@ -226,11 +230,11 @@ def make_accessories(armature,palette,head_name,high):
                   (1.015,.009,.154,[.104,.100,.084],[-.172,-.176,-.146],.35),
                   (.920,.013,.150,[.098,.108,.098],[-.179,-.178,-.150],.94),
                   (.810,.017,.143,[.087,.108,.102],[-.116,-.130,-.130],1),
-                  (.680,.022,.138,[.067,.080,.079],[-.110,-.128,-.128],1)]
+                  (.680,.009,.136,[.067,.080,.079],[-.110,-.128,-.128],1)]
             p=[];w=[];f=[]
             for j,(z,inside,outside,front,back,blend) in enumerate(rows):
                 for k in range(3):
-                    p.append((sign*(inside+(outside-inside)*k/2),-(back if rear else front)[k],z+(.055 if j==4 and k==2 else 0)))
+                    p.append((sign*(inside+(outside-inside)*k/2),-(back if rear else front)[k],z+((.075 if k==2 else .025 if k==1 else 0) if j==4 else 0)))
                     w.append({bone('pelvis'):1-blend,thigh:blend})
             for j in range(4):
                 for k in range(2):
@@ -253,10 +257,16 @@ def make_accessories(armature,palette,head_name,high):
         result.append(mesh_object('SERA_ForearmGuard_'+str(sign),p,f,[{forearm:1} for _ in p],armature,[palette['steel']]))
     # Blue band at the high tie, a separate ring with native head weights.
     p=[];f=[];n=16
+    # Use exactly the ponytail's second cross-section and its tangent.
+    # This replaces the floating horizontal band with a fitted blue tie.
+    center=Vector((0,.095,high+.018))
+    tangent=Vector((.003,.132,high-.018))-Vector((0,.062,high-.010))
+    tangent.normalize()
+    u=Vector((1,0,0));v=tangent.cross(u).normalized();u=v.cross(tangent).normalized()
     for row in range(2):
         for i in range(n):
             a=2*math.pi*i/n
-            p.append((.039*math.cos(a),.095+.032*math.sin(a),high+.010+row*.013))
+            p.append(center+tangent*((row-.5)*.008)+u*(.036*math.cos(a))+v*(.029*math.sin(a)))
     for i in range(n):f.append((i,(i+1)%n,(i+1)%n+n,i+n))
     result.append(mesh_object('SERA_HairTie',p,f,[{head_name:1} for _ in p],armature,[palette['blue']]))
     return result

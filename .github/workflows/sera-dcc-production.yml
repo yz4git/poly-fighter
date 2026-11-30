@@ -4,6 +4,9 @@ on:
     paths:
       - 'tools/blender/build-sera-dcc.py'
       - 'tools/blender/sera_dcc_*.py'
+      - 'tools/blender/sera_dcc_reference_measurements.json'
+      - 'scripts/measure-sera-dcc-reference.py'
+      - 'scripts/prepare-sera-reference-objective.py'
       - 'docs/SERA_DCC_PRODUCTION.md'
       - '.github/workflows/sera-dcc-production.yml'
   workflow_dispatch:
@@ -21,7 +24,7 @@ jobs:
       - name: Install Blender and headless display
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy
+          sudo apt-get install -y blender xvfb libgl1-mesa-dri python3-numpy python3-pil python3-scipy
           blender --version
           blender --background --factory-startup --python-exit-code 1 --python-expr "import numpy; print('Blender NumPy', numpy.__version__)"
       - name: Author rigged source and capture real Blender views
@@ -86,6 +89,9 @@ jobs:
           (d/'sera-dcc-report.json').write_text(json.dumps(report,indent=2)+'\n')
           print('Native GLB audit:',report['exportedGLB'])
           PY
+      - name: Measure reference fit in four views
+        run: |
+          python3 scripts/measure-sera-dcc-reference.py --reference public/reference/female-turnaround.jpeg --output-dir artifacts/sera-dcc
       - uses: actions/upload-artifact@v4
         if: always()
         with:

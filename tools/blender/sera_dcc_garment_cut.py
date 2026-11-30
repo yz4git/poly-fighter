@@ -4,8 +4,6 @@ Clip each source triangle by linearly interpolated signed region fields.
 All cuts preserve source positions, UV corners and interpolated skinning;
 no browser shader or second concealed body surface is required.
 """
-from mathutils import Vector
-
 def mix(a,b,t):
     p,w,uv,fields,provenance=a
     q,v,uv2,fields2,prov2=b
@@ -17,6 +15,9 @@ def mix(a,b,t):
 def split(poly,key):
     yes=[];no=[]
     if not poly:return yes,no
+    # A polygon exactly on a border belongs to only one side.
+    if all(v[3][key]>=0 for v in poly):return poly,[]
+    if all(v[3][key]<=0 for v in poly):return [],poly
     for i,b in enumerate(poly):
         a=poly[i-1]
         va,vb=a[3][key],b[3][key]
@@ -39,8 +40,7 @@ def fields(p,ws):
         'boots':.744-z,
         'insert':min(-y+.008,.073+.14*(1.48-z)-x),
         'belt':z-1.018,
-        'shin':min(z-.095,.50-z,-y+.048,.025-abs(x-.115)),
-        'toe':min(.105-z,-y-.012),
+        'shin':max(min(z-.095,.50-z,-y+.048,.025-abs(x-.115)),min(.105-z,-y-.012)),
     }
 
 def partition_triangle(poly):

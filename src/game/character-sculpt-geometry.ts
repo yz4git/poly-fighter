@@ -101,14 +101,14 @@ export function sculptedPonytail():THREE.BufferGeometry {
  * A raised bend at the tie, wider midsection, and descending tapered tail. */
 export function sculptedReferencePonytail():THREE.BufferGeometry {
   return loft([
-    {y:-.163,width:.003,depth:.004,x:.006,z:-.123},
-    {y:-.132,width:.016,depth:.014,x:.004,z:-.119},
-    {y:-.097,width:.025,depth:.023,x:.001,z:-.113},
-    {y:-.053,width:.032,depth:.030,x:-.001,z:-.104},
-    {y:-.010,width:.036,depth:.033,x:-.001,z:-.090},
-    {y:.035,width:.036,depth:.031,x:0,z:-.077},
-    {y:.073,width:.035,depth:.028,x:.001,z:-.068},
-    {y:.100,width:.030,depth:.023,x:.001,z:-.052},
-    {y:.113,width:.017,depth:.018,x:0,z:-.034},
+    {y:-.168,width:.004,depth:.005,x:.007,z:-.112},
+    {y:-.137,width:.022,depth:.021,x:.005,z:-.117},
+    {y:-.101,width:.034,depth:.033,x:.001,z:-.114},
+    {y:-.057,width:.043,depth:.041,x:-.001,z:-.105},
+    {y:-.010,width:.049,depth:.046,x:-.001,z:-.091},
+    {y:.035,width:.050,depth:.044,x:0,z:-.080},
+    {y:.073,width:.048,depth:.038,x:.001,z:-.070},
+    {y:.108,width:.040,depth:.033,x:.001,z:-.055},
+    {y:.127,width:.029,depth:.025,x:0,z:-.038},
   ],HAIR);
 }

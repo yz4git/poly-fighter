@@ -1,6 +1,6 @@
 import * as THREE from "three";
 const smooth=THREE.MathUtils.smoothstep;
-export const SERA_REFERENCE_VERSION="SERA_TURNAROUND_V3";
+export const SERA_REFERENCE_VERSION="SERA_TURNAROUND_V4";
 const BLUE=new THREE.Color(0x193cb7), STEEL=new THREE.Color(0xc6cbd7);
 
 export interface ReferenceRegion {skin:number;blue:number;dark:number;}
@@ -53,7 +53,7 @@ type W=readonly [string,number,string?,number?];
  * corresponding thigh and blends to pelvis at the waistband. */
 export function buildSeraReferenceGarment(boneNames:readonly string[]):THREE.BufferGeometry|null{
   const ids=new Map(boneNames.map((n,i)=>[n.toLowerCase(),i]));
-  for(const n of ["pelvis","spine_03","neck_01","thigh_l","thigh_r","lowerarm_l","lowerarm_r","calf_l","calf_r"])if(!ids.has(n))return null;
+  for(const n of ["pelvis","spine_03","neck_01","thigh_l","thigh_r","lowerarm_l","lowerarm_r"])if(!ids.has(n))return null;
   const pos:number[]=[], colors:number[]=[], joints:number[]=[], weights:number[]=[], ix:number[]=[];
   function vertex(p:P,c:THREE.Color,w:W){
     const i=pos.length/3;
@@ -121,25 +121,6 @@ export function buildSeraReferenceGarment(boneNames:readonly string[]):THREE.Buf
     const points:P[]=[[sign*.414,1.417,.007],[sign*.468,1.465,.009],[sign*.603,1.451,.010],[sign*.629,1.419,.009],[sign*.556,1.384,.006],[sign*.515,1.423,.032]];
     for(let i=0;i<points.length;i++)vertex(points[i],STEEL.clone().multiplyScalar(i===5?1.12:i%2?.78:.93),[bone,1]);
     for(let i=0;i<5;i++)ix.push(start+i,start+(i+1)%5,start+5);
-  }
-  // Low-profile blue shin guards, sampled from the measured female calf
-  // front envelope at each height. No rigid foot caps or floating boxes.
-  for(const sign of [-1,1]){
-    const bone=sign>0?"calf_l":"calf_r", start=pos.length/3;
-    const rows=[
-      {y:.13,x:.123,w:.016,z:-.030},
-      {y:.23,x:.123,w:.019,z:-.034},
-      {y:.35,x:.116,w:.024,z:-.016},
-      {y:.45,x:.110,w:.030,z:.008},
-      {y:.485,x:.105,w:.020,z:.020},
-    ];
-    for(const r of rows)for(let k=-1;k<=1;k++){
-      vertex([sign*(r.x+k*r.w),r.y,r.z+(k===0?.012:0)],BLUE.clone().multiplyScalar(k===0?1.08:.77),[bone,1]);
-    }
-    for(let j=0;j<rows.length-1;j++)for(let k=0;k<2;k++){
-      const a=start+j*3+k,b=a+1,c=a+3,d=c+1;
-      if(sign>0)ix.push(a,b,c,b,d,c);else ix.push(a,c,b,b,c,d);
-    }
   }
   const g=new THREE.BufferGeometry();
   g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));

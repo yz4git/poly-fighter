@@ -4,6 +4,8 @@ Clip each source triangle by linearly interpolated signed region fields.
 All cuts preserve source positions, UV corners and interpolated skinning;
 no browser shader or second concealed body surface is required.
 """
+from sera_dcc_reference_fit import BELT_SHIFT
+
 def mix(a,b,t):
     p,w,uv,fields,provenance=a
     q,v,uv2,fields2,prov2=b
@@ -40,10 +42,10 @@ def fields(p,ws):
     return {
         'gloves':min(x-.285,.705-x,arm-.42),
         'top':min(z-1.225,neckline-z,.181-x,trunk-.30,.48-arm),
-        'shorts':min(z-.860,1.070-z,.24-x),
+        'shorts':min(z-.860,1.070+BELT_SHIFT-z,.24-x),
         'boots':.744-z,
         'insert':min(-y+.008,.073+.14*(1.48-z)-x),
-        'belt':z-1.018,
+        'belt':z-(1.018+BELT_SHIFT),
         'shin':max(min(z-.095,.50-z,-y+.048,.025-abs(x-.115)),min(.105-z,-y-.012)),
     }
 

@@ -384,6 +384,22 @@ def main():
     cam.data.ortho_scale=.48
     for name,loc in [('face',(0,-4,1.56)),('face-side',(4,0,1.56))]:
         cam.location=loc;point_at(cam,(0,0,1.56));scene.render.filepath=os.path.join(out,'sera-dcc-'+name+'.png');bpy.ops.render.render(write_still=True)
+    # Real wireframe overlays on the posed asset, not a generated diagram.
+    wire_mat=mat('SERA_TopologyAuditWire',0x202a37,.9,0)
+    wires=[]
+    for src in [new_skin,fringe]+[o for o in assets if o.name in ('SERA_ScalpAndFringe','SERA_Ponytail')]:
+        wire=src.copy();wire.data=src.data.copy()
+        bpy.context.collection.objects.link(wire)
+        wire.data.materials.clear();wire.data.materials.append(wire_mat)
+        for poly in wire.data.polygons:poly.material_index=0
+        mod=wire.modifiers.new('Audit topology','WIREFRAME')
+        mod.thickness=.00065;mod.use_replace=True;mod.use_even_offset=True
+        wires.append(wire)
+    for name,loc in [('face-wire',(0,-4,1.56)),('face-wire-three-quarter',(2.83,-2.83,1.56))]:
+        cam.location=loc;point_at(cam,(0,0,1.56))
+        scene.render.filepath=os.path.join(out,'sera-dcc-'+name+'.png')
+        bpy.ops.render.render(write_still=True)
+    for wire in wires:bpy.data.objects.remove(wire,do_unlink=True)
     save_version(out)
     print('SERA_DCC_CANDIDATE',json.dumps({k:v for k,v in report.items() if k!='objects'}))
 if __name__=='__main__':main()

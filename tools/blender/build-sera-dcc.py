@@ -14,9 +14,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 from sera_blender_helpers import clean_scene, setup_scene, point_at, save_version
 from mathutils import Matrix
 from sera_dcc_garment_cut import fields, partition_triangle, triangulate, weight_limit, provenance_key
-from sera_dcc_optimize import simplify_source, sculpt_brows, face_normals
+from sera_dcc_optimize import simplify_source, face_normals
 from sera_dcc_eye_pigment import paint_eyes
-from sera_dcc_face_topology import retopologize_face
+from sera_dcc_face_topology import retopologize_face, author_brows
 from sera_dcc_hair_topology import make_fringe, head_surface
 
 def neutral_pose(armature):
@@ -295,7 +295,7 @@ def report_asset(objects,armature):
         unweighted=sum(sum(g.weight for g in p.groups)<.999 or sum(g.weight for g in p.groups)>1.001 for p in obj.data.vertices)
         out.append(dict(name=obj.name,vertices=len(obj.data.vertices),triangles=len(obj.data.loop_triangles),boundaryEdges=boundaries,
             nonmanifoldEdges=nonmanifold,degenerateFaces=degenerate,invalidVertices=invalid,invalidWeights=unweighted,uvLayers=len(obj.data.uv_layers)))
-    return {'candidate':'SERA_DCC_V5_TOPOLOGY','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
+    return {'candidate':'SERA_DCC_V6_FEATURES','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
         'reference':'public/reference/female-turnaround.jpeg','heightTargetMeters':1.68,'triangleTarget':11500,
         'vertices':sum(a['vertices'] for a in out),'triangles':sum(a['triangles'] for a in out),'bones':len(armature.data.bones),'objects':out}
 
@@ -323,17 +323,16 @@ def main():
     face_normals(new_skin)
     new_head_bvh=head_surface(new_skin)
     fringe,fringe_topology=make_fringe(new_head_bvh,head_name,armature,palette,mesh_object)
-    face=[]
+    brows,brow_topology=author_brows(new_head_bvh,head_name,armature,palette,mesh_object)
+    face=[brows]
     for o in list(bpy.context.scene.objects):
-        if o.type!='MESH' or o in body_parts or o==fringe:continue
+        if o.type!='MESH' or o in body_parts or o==fringe or o==brows:continue
         name=o.name.lower()
         if 'eye' not in name and 'brow' not in name:continue
-        o.data.materials.clear()
         if 'brow' in name:
-            sculpt_brows(o)
-            o.data.materials.append(palette['hair'])
-        else:
-            paint_eyes(o)
+            bpy.data.objects.remove(o,do_unlink=True)
+            continue
+        paint_eyes(o)
         for p in o.data.polygons:p.use_smooth=True
         face.append(o)
     assets=body_parts+face+[fringe]+make_hair(bvh,head_name,low,high,armature,palette)+make_accessories(armature,palette,head_name,high)
@@ -355,6 +354,7 @@ def main():
     report['simplificationAttempts']=reduction
     report['facialTopology']=face_topology
     report['fringeTopology']=fringe_topology
+    report['browTopology']=brow_topology
     report['triangleBudgetMet']=report['triangles']<=report['triangleTarget']
     with open(os.path.join(out,'sera-dcc-report.json'),'w') as f:json.dump(report,f,indent=2)
     if any(a['invalidVertices'] or a['invalidWeights'] or a['nonmanifoldEdges'] or a['degenerateFaces'] for a in report['objects']):

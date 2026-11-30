@@ -117,8 +117,11 @@ def face_normals(obj):
             if p[i].z>1.53 and p[i].y<.045:
                 total=Vector((0,0,0))
                 for a in groups.get(keys[i],[]):
-                    if a.length>1e-12 and a.normalized().dot(n)>.45:total+=a
-                if total.length>1e-12:n=n.lerp(total.normalized(),.70).normalized()
+                    # Preserve the lip crease via its dedicated material,
+                    # but use a shared area-weighted normal across the face.
+                    if a.length>1e-12 and a.normalized().dot(n)>-.05:total+=a
+                if total.length>1e-12 and poly.material_index!=2:
+                    n=n.lerp(total.normalized(),.96).normalized()
             result.append(tuple(n))
         poly.use_smooth=True
     if result:

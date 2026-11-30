@@ -32,7 +32,7 @@ def simplify_source(body):
     old,old_tri,old_bvh=surface(body)
     original_weights=[weights(body,v) for v in body.data.vertices]
     attempts=[]
-    for ratio in (.60,.72,.84):
+    for ratio in (.50,.55,.60,.72,.84):
         candidate=body.copy();candidate.data=body.data.copy()
         bpy.context.collection.objects.link(candidate)
         for mod in list(candidate.modifiers):candidate.modifiers.remove(mod)
@@ -73,7 +73,7 @@ def simplify_source(body):
             weight_errors.append(error)
         weight_errors.sort()
         p95=weight_errors[int(.95*(len(weight_errors)-1))] if weight_errors else float('inf')
-        ok=(head_error<=.004 and body_error<=.008 and reverse_error<=.008 and p95<=.25 and not bad_weights and len(t)<len(old_tri))
+        ok=(head_error<=.002 and body_error<=.003 and reverse_error<=.003 and p95<=.10 and not bad_weights and len(t)<len(old_tri))
         attempt=dict(ratio=ratio,triangles=len(t),headMaxError=head_error,bodyMaxError=body_error,
                      reverseMaxError=reverse_error,weightL1P95=p95,unweighted=bad_weights,accepted=ok)
         attempts.append(attempt)

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { garmentCoordinate, garmentMask, tailoredGarmentPosition, installTailoredGarmentMaterial, type GarmentBounds } from "./character-tailored-outfit";
 import { refineRigidHeadGeometry } from "./character-head-topology";
 import { scalpCoverage, profilePosition, profileNormal, type HeadBounds } from "./character-head-profile";
 import type { FighterDefinition } from "./types";
@@ -277,6 +278,8 @@ function applyWeightedOutfitColors(
   let headMinX = Infinity, headMaxX = -Infinity;
   let headMinZ = Infinity, headMaxZ = -Infinity;
   let torsoMinX = Infinity, torsoMaxX = -Infinity;
+  let torsoMinY = Infinity, torsoMaxY = -Infinity, torsoMinZ = Infinity, torsoMaxZ = -Infinity;
+  let bodyMinY = Infinity, bodyMaxY = -Infinity;
 
   for (let vertex = 0; vertex < position.count; vertex += 1) {
     const weight = headWeightAt(mesh, skinIndex, skinWeight, vertex);
@@ -291,7 +294,13 @@ function applyWeightedOutfitColors(
     torsoWeights[vertex] = torso;
     upperWeights[vertex] = upper;
     const x = position.getX(vertex), y = position.getY(vertex);
-    if (torso >= .60) { torsoMinX = Math.min(torsoMinX, x); torsoMaxX = Math.max(torsoMaxX, x); }
+    const z = position.getZ(vertex);
+    bodyMinY = Math.min(bodyMinY,y); bodyMaxY = Math.max(bodyMaxY,y);
+    if (torso >= .60) {
+      torsoMinX = Math.min(torsoMinX,x); torsoMaxX = Math.max(torsoMaxX,x);
+      torsoMinY = Math.min(torsoMinY,y); torsoMaxY = Math.max(torsoMaxY,y);
+      torsoMinZ = Math.min(torsoMinZ,z); torsoMaxZ = Math.max(torsoMaxZ,z);
+    }
     if (weight < .65) continue;
     headMinX = Math.min(headMinX, x); headMaxX = Math.max(headMaxX, x);
     headMinZ = Math.min(headMinZ, position.getZ(vertex)); headMaxZ = Math.max(headMaxZ, position.getZ(vertex));
@@ -308,6 +317,16 @@ function applyWeightedOutfitColors(
   const headDepth = headMaxZ - headMinZ;
   const torsoCenterX = (torsoMinX + torsoMaxX) / 2;
   const torsoHalfWidth = (torsoMaxX - torsoMinX) / 2;
+  const garmentBounds: GarmentBounds = {
+    centerX: torsoCenterX, halfWidth: torsoHalfWidth, minY: torsoMinY, maxY: torsoMaxY,
+    centerZ: (torsoMinZ+torsoMaxZ)/2, halfDepth: (torsoMaxZ-torsoMinZ)/2, height: bodyMaxY-bodyMinY,
+  };
+  const tailored = Object.values(garmentBounds).every(Number.isFinite) &&
+    garmentBounds.halfWidth > .001 && garmentBounds.halfDepth > .001 &&
+    garmentBounds.maxY-garmentBounds.minY > .001 && garmentBounds.height > .001;
+  const outfitCoords = new Float32Array(position.count*3);
+  const outfitMasks = new Float32Array(position.count*2);
+  const rest = new THREE.Vector3(), coord = new THREE.Vector3();
   const garment = new THREE.Color(), outer = new THREE.Color(), inner = new THREE.Color();
   let skinVertices = 0;
   let hairVertices = 0;
@@ -357,6 +376,13 @@ function applyWeightedOutfitColors(
       blended.lerp(garment, mix.coverage);
     }
 
+    if (tailored) {
+      rest.fromBufferAttribute(position,vertex);
+      garmentCoordinate(rest,garmentBounds,coord);
+      coord.toArray(outfitCoords,vertex*3);
+      outfitMasks[vertex*2] = garmentMask(torsoWeights[vertex],skinWeightTotal);
+      outfitMasks[vertex*2+1] = 1-THREE.MathUtils.smoothstep(skinWeightTotal,.08,.36);
+    }
     const offset = vertex * 3;
     colors[offset] = blended.r;
     colors[offset + 1] = blended.g;
@@ -367,6 +393,32 @@ function applyWeightedOutfitColors(
   }
 
   setInstanceOutfitColors(mesh, colors);
+  if (tailored) {
+    mesh.geometry.setAttribute("pfOutfitCoord",new THREE.BufferAttribute(outfitCoords,3));
+    mesh.geometry.setAttribute("pfOutfitMask",new THREE.BufferAttribute(outfitMasks,2));
+    const fitted=mesh.geometry.getAttribute("position"), target=new THREE.Vector3();
+    let fittedVertices=0;
+    for (let i=0;i<fitted.count;i++) {
+      const mask=outfitMasks[i*2];
+      if (mask<=0) continue;
+      rest.fromBufferAttribute(fitted,i);
+      coord.fromArray(outfitCoords,i*3);
+      tailoredGarmentPosition(rest,coord,garmentBounds,mask,definition.archetype,target);
+      if(rest.distanceToSquared(target)<=1e-14)continue;
+      fitted.setXYZ(i,target.x,target.y,target.z);
+      fittedVertices++;
+    }
+    if (fittedVertices) {
+      fitted.needsUpdate=true;
+      mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+    }
+    mesh.userData.tailoredGarmentVertices=fittedVertices;
+    for (const material of materials) {
+      if (material instanceof THREE.MeshStandardMaterial && !shouldKeepAuthoredMaterial(mesh,material)) {
+        installTailoredGarmentMaterial(material,definition.archetype);
+      }
+    }
+  }
   // The geometry is now private to this fighter. Adjust only dominant Head
   // vertices on the side of the lower face, without touching the skeleton.
   if (headRange > 0 && headHalfWidth > 1e-5) {

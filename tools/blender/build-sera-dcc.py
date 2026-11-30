@@ -18,6 +18,7 @@ from sera_dcc_optimize import simplify_source, face_normals
 from sera_dcc_eye_pigment import paint_eyes
 from sera_dcc_face_topology import retopologize_face, author_brows
 from sera_dcc_hair_topology import make_fringe, head_surface
+from sera_dcc_reference_fit import waist_x, apron_z, describe as describe_reference_fit
 
 def neutral_pose(armature):
     # Source GLB has left limbs on positive X. Old audit IK used the
@@ -113,6 +114,9 @@ def make_body(body, armature, palette):
         front = smooth(-p.y,.045,.09)
         nose = smooth(h,.27,.32)*(1-smooth(h,.38,.44))*(1-smooth(abs(p.x),.009,.026))
         p.y += .0045*front*nose*w
+        # Shared surface deformation before garment partition: no new seam.
+        if abs(p.x)<.24:
+            p.x=waist_x(p.x,p.z)
     body.data.calc_loop_triangles()
     tris = [tuple(t.vertices) for t in body.data.loop_triangles]
     source_uv=body.data.uv_layers.active
@@ -238,7 +242,9 @@ def make_accessories(armature,palette,head_name,high):
             p=[];w=[];f=[]
             for j,(z,inside,outside,front,back,blend) in enumerate(rows):
                 for k in range(3):
-                    p.append((sign*(inside+(outside-inside)*k/2),-(back if rear else front)[k],z+((.075 if k==2 else .025 if k==1 else 0) if j==4 else 0)))
+                    zz=apron_z(z)+((.075 if k==2 else .025 if k==1 else 0) if j==4 else 0)
+                    xx=waist_x(sign*(inside+(outside-inside)*k/2),zz)
+                    p.append((xx,-(back if rear else front)[k],zz))
                     w.append({bone('pelvis'):1-blend,thigh:blend})
             for j in range(4):
                 for k in range(2):
@@ -295,7 +301,7 @@ def report_asset(objects,armature):
         unweighted=sum(sum(g.weight for g in p.groups)<.999 or sum(g.weight for g in p.groups)>1.001 for p in obj.data.vertices)
         out.append(dict(name=obj.name,vertices=len(obj.data.vertices),triangles=len(obj.data.loop_triangles),boundaryEdges=boundaries,
             nonmanifoldEdges=nonmanifold,degenerateFaces=degenerate,invalidVertices=invalid,invalidWeights=unweighted,uvLayers=len(obj.data.uv_layers)))
-    return {'candidate':'SERA_DCC_V6_FEATURES','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
+    return {'candidate':'SERA_DCC_V7_MEASURED_FIT','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
         'reference':'public/reference/female-turnaround.jpeg','heightTargetMeters':1.68,'triangleTarget':11500,
         'vertices':sum(a['vertices'] for a in out),'triangles':sum(a['triangles'] for a in out),'bones':len(armature.data.bones),'objects':out}
 
@@ -355,6 +361,7 @@ def main():
     report['facialTopology']=face_topology
     report['fringeTopology']=fringe_topology
     report['browTopology']=brow_topology
+    report['referenceFit']=describe_reference_fit()
     report['triangleBudgetMet']=report['triangles']<=report['triangleTarget']
     with open(os.path.join(out,'sera-dcc-report.json'),'w') as f:json.dump(report,f,indent=2)
     if any(a['invalidVertices'] or a['invalidWeights'] or a['nonmanifoldEdges'] or a['degenerateFaces'] for a in report['objects']):

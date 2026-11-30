@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { sculptedHairLock, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -123,30 +122,11 @@ function addFollower(visual: FighterVisual, host: THREE.Object3D, spec: V2Follow
 }
 
 function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: FighterDefinition): THREE.Mesh[] {
-  const hair = heroMaterial(definition.colors.hair, 0.025, 0.30);
   const primary = heroMaterial(definition.colors.primary, 0.18, 0.35);
   const accent = heroMaterial(definition.colors.accent, 0.22, 0.31, 0.26);
   const metal = heroMaterial(new THREE.Color(0xe9eef4).lerp(new THREE.Color(definition.colors.primary), 0.20), 0.46, 0.26);
 
   const specs: V2FollowerSpec[] = [
-    {
-      name: "ubc-kairo-v2-left-side-lock",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.019, 0.082, 0.018, -0.004).rotateZ(Math.PI),
-      material: hair,
-      offset: [-0.0562, 0.038, 0.0030],
-      rotation: [0.10, 0.18, -0.24],
-      layer: "HAIR",
-    },
-    {
-      name: "ubc-kairo-v2-right-side-lock",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.018, 0.078, 0.018, 0.004).rotateZ(Math.PI),
-      material: hair,
-      offset: [0.0562, 0.040, 0.0030],
-      rotation: [0.10, -0.18, 0.22],
-      layer: "HAIR",
-    },
     {
       name: "ubc-kairo-v2-left-knuckle-cap",
       boneNames: ["hand_l"],
@@ -187,29 +167,10 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
 }
 
 function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: FighterDefinition): THREE.Mesh[] {
-  const hair = heroMaterial(definition.colors.hair, 0.02, 0.29);
   const primary = heroMaterial(definition.colors.primary, 0.15, 0.36);
   const accent = heroMaterial(definition.colors.accent, 0.20, 0.32, 0.28);
 
   const specs: V2FollowerSpec[] = [
-    {
-      name: "ubc-sera-v2-left-face-lock",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.017, 0.094, 0.017, -0.004).rotateZ(Math.PI),
-      material: hair,
-      offset: [-0.0540, 0.031, 0.0070],
-      rotation: [0.08, 0.16, -0.20],
-      layer: "HAIR",
-    },
-    {
-      name: "ubc-sera-v2-right-face-lock",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.017, 0.088, 0.017, 0.004).rotateZ(Math.PI),
-      material: hair,
-      offset: [0.0540, 0.034, 0.0070],
-      rotation: [0.08, -0.16, 0.18],
-      layer: "HAIR",
-    },
     {
       name: "ubc-sera-v2-left-toe-cap",
       boneNames: ["foot_l"],

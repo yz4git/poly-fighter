@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { fighterVisualIdentity } from "./character-visual-identity";
 import { createEyeColors } from "./character-eye-pigment";
 import { tpsRecoveryClipPhase, TPS_THROW_BREAK_POSE_TICKS, TPS_UKEMI_POSE_TICKS } from "./tps-throw-ukemi";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -268,7 +269,7 @@ function cloneAndStyleModel(
     // Preserve the actual skinned eyeball, but replace its pigment per fighter.
     if (cloned.every(material => /(?:^|_)eyes?$/i.test(material.name))
         && mesh.geometry.getAttribute("position")) {
-      const iris = new THREE.Color(definition.archetype === "POWER" ? 0x785034 : 0x536d83);
+      const iris = new THREE.Color(fighterVisualIdentity(definition).iris);
       const colors = createEyeColors(mesh.geometry.getAttribute("position"), iris);
       if (colors) {
         mesh.geometry = mesh.geometry.clone();

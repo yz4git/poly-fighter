@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { sculptedHairLock, sculptedPonytail, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
+import { sculptedPonytail, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
+import { createIdentityHair, fighterVisualIdentity } from "./character-visual-identity";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -184,30 +185,14 @@ function buildKairoKit(visual: FighterVisual, host: THREE.Object3D, definition: 
   const accent = heroMaterial(definition.colors.accent, 0.22, 0.34);
   const dark = heroMaterial(definition.colors.secondary, 0.10, 0.46);
   const clothDark = clothMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x20242d), 0.18), 0.67);
+  const identity=fighterVisualIdentity(definition);
   const specs: FollowerSpec[] = [
     {
-      name: "ubc-kairo-hair-crest",
+      name: "ubc-"+identity.id.toLowerCase()+"-identity-hair",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.050, 0.070, 0.038, 0.006),
+      geometry: createIdentityHair(identity.id),
       material: hair,
-      offset: [0.004, 0.082, -0.046],
-      rotation: [0.92, -0.05, 0.06],
-    },
-    {
-      name: "ubc-kairo-fringe-left",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.024, 0.0408, 0.0154, -0.005).rotateZ(Math.PI),
-      material: hair,
-      offset: [-0.024, 0.0810, 0.0420],
-      rotation: [-0.12, 0.04, -0.20],
-    },
-    {
-      name: "ubc-kairo-fringe-right",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.022, 0.0388, 0.0154, 0.004).rotateZ(Math.PI),
-      material: hair,
-      offset: [0.023, 0.0820, 0.0410],
-      rotation: [-0.12, -0.04, 0.18],
+      offset: [0, 0, 0],
     },
     {
       name: "ubc-kairo-left-fist",
@@ -280,22 +265,22 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
   const clothLight = clothMaterial(new THREE.Color(0xf2f7fb).lerp(new THREE.Color(definition.colors.primary), 0.11), 0.59);
   const clothPrimary = clothMaterial(new THREE.Color(definition.colors.primary), 0.55);
   const clothDark = clothMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x1c2430), 0.20), 0.68);
+  const identity=fighterVisualIdentity(definition);
   const specs: FollowerSpec[] = [
     {
-      name: "ubc-sera-fringe",
+      name: "ubc-"+identity.id.toLowerCase()+"-identity-hair",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.030, 0.0462, 0.0168, 0.005).rotateZ(Math.PI),
+      geometry: createIdentityHair(identity.id),
       material: hair,
-      offset: [-0.006, 0.0840, 0.0420],
-      rotation: [-0.13, 0.02, -0.10],
+      offset: [0, 0, 0],
     },
-    {
+    ...(identity.id === "SERA" ? [{
       name: "ubc-sera-ponytail-continuous",
       boneNames: ["Head", "head"],
       geometry: sculptedPonytail(),
       material: hair,
-      offset: [0, 0, 0],
-    },
+      offset: [0, 0, 0] as const,
+    }] : []),
     {
       name: "ubc-sera-left-fist",
       boneNames: ["hand_l"],

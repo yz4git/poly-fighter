@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { fighterVisualIdentity } from "./character-visual-identity";
 import { garmentCoordinate, garmentMask, tailoredGarmentPosition, installTailoredGarmentMaterial, type GarmentBounds } from "./character-tailored-outfit";
 import { refineRigidHeadGeometry } from "./character-head-topology";
 import { scalpCoverage, profilePosition, profileNormal, type HeadBounds } from "./character-head-profile";
@@ -415,7 +416,7 @@ function applyWeightedOutfitColors(
     mesh.userData.tailoredGarmentVertices=fittedVertices;
     for (const material of materials) {
       if (material instanceof THREE.MeshStandardMaterial && !shouldKeepAuthoredMaterial(mesh,material)) {
-        installTailoredGarmentMaterial(material,definition.archetype);
+        installTailoredGarmentMaterial(material,definition.archetype,fighterVisualIdentity(definition));
       }
     }
   }

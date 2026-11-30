@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { FighterDefinition } from "./types";
+import type { FighterVisualIdentity } from "./character-visual-identity";
 
 type Archetype=FighterDefinition["archetype"];
 export const TAILORED_OUTFIT_VERSION="TAILORED_OUTFIT_V1";
@@ -35,8 +36,12 @@ export function tailoredGarmentPosition(p:THREE.Vector3,c:THREE.Vector3,b:Garmen
 }
 
 /** Small shader extension to standard PBR. Rest-space pattern follows skinning. */
-export function installTailoredGarmentMaterial(material:THREE.MeshStandardMaterial,archetype:Archetype):void{
+export function installTailoredGarmentMaterial(material:THREE.MeshStandardMaterial,archetype:Archetype,identity?:FighterVisualIdentity):void{
   if(material.userData.tailoredOutfit===TAILORED_OUTFIT_VERSION)return;
+  const width=(identity?.seamWidth??.38).toFixed(3);
+  const slope=(identity?.seamSlope??.10).toFixed(3);
+  const trim=(identity?.trimStrength??(archetype==="POWER"?.62:.82)).toFixed(3);
+  const roughness=(identity?.fabricRoughness??.86).toFixed(3);
   const oldCompile=material.onBeforeCompile;
   const oldKey=material.customProgramCacheKey();
   material.onBeforeCompile=(shader,renderer)=>{
@@ -67,13 +72,13 @@ export function installTailoredGarmentMaterial(material:THREE.MeshStandardMateri
       float pfX=abs(vPfOutfit.x);
       float pfY=vPfOutfit.y;
       float pfFront=smoothstep(0.18,0.62,abs(vPfOutfit.z));
-      float pfPanel=pfLine(pfX-(0.38+0.10*pfY),0.014)*pfFront;
+      float pfPanel=pfLine(pfX-(${width}+${slope}*pfY),0.014)*pfFront;
       float pfHem=pfLine(pfY-0.12,0.018);
       float pfShoulder=pfLine(pfY-(0.82-0.12*pfX),0.016)*pfFront;
       float pfSeam=max(pfPanel,max(pfHem,pfShoulder))*pfTorso;
-      float pfPiping=pfLine(pfX-(0.42+0.10*pfY),0.010)*pfFront*pfTorso;
+      float pfPiping=pfLine(pfX-(${width}+0.04+${slope}*pfY),0.010)*pfFront*pfTorso;
       diffuseColor.rgb*=1.0-0.32*pfSeam;
-      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.18+vec3(0.025),pfPiping*${archetype==="POWER"?"0.62":"0.82"});
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.18+vec3(0.025),pfPiping*${trim});
       // Subtle crossed weave, attenuated at a distance to prevent shimmer.
       vec2 pfWeave=vPfOutfit.xy*vec2(72.0,96.0);
       float pfFrequency=max(fwidth(pfWeave.x),fwidth(pfWeave.y));
@@ -81,11 +86,11 @@ export function installTailoredGarmentMaterial(material:THREE.MeshStandardMateri
       diffuseColor.rgb*=1.0+0.035*pfThread*pfFabric*(1.0-smoothstep(0.15,0.55,pfFrequency));
     `).replace("#include <roughnessmap_fragment>",`
       #include <roughnessmap_fragment>
-      roughnessFactor=mix(roughnessFactor,0.86,clamp(vPfMask.y,0.0,1.0));
+      roughnessFactor=mix(roughnessFactor,${roughness},clamp(vPfMask.y,0.0,1.0));
       roughnessFactor=mix(roughnessFactor,0.54,pfSeam*0.45);
     `);
   };
-  material.customProgramCacheKey=()=>oldKey+":"+TAILORED_OUTFIT_VERSION+":"+archetype;
+  material.customProgramCacheKey=()=>oldKey+":"+TAILORED_OUTFIT_VERSION+":"+archetype+":"+(identity?.id??"DEFAULT");
   material.userData.tailoredOutfit=TAILORED_OUTFIT_VERSION;
   material.needsUpdate=true;
 }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { refineRigidHeadGeometry } from "./character-head-topology";
 import { scalpCoverage, profilePosition, profileNormal, type HeadBounds } from "./character-head-profile";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
@@ -225,10 +226,10 @@ function applyWeightedOutfitColors(
   mesh: THREE.SkinnedMesh,
   definition: FighterDefinition,
 ): { vertices: number; skinVertices: number; hairVertices: number; clothingVertices: number; outfitMaterials: number } | null {
-  const geometry = mesh.geometry;
-  const position = geometry.getAttribute("position");
-  const skinIndex = geometry.getAttribute("skinIndex");
-  const skinWeight = geometry.getAttribute("skinWeight");
+  let geometry = mesh.geometry;
+  let position = geometry.getAttribute("position");
+  let skinIndex = geometry.getAttribute("skinIndex");
+  let skinWeight = geometry.getAttribute("skinWeight");
   if (!position || !skinIndex || !skinWeight || position.count === 0) return null;
 
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -237,6 +238,33 @@ function applyWeightedOutfitColors(
     0,
   );
   if (outfitMaterials === 0) return null;
+
+  // Refine before evaluating scalp/face fields, so new vertices sample
+  // the same continuous shape and pigment rather than interpolating a
+  // finished coarse mesh. Only edges rigidly assigned to the same Head
+  // bone are eligible; the neck and every body joint remain untouched.
+  if (!mesh.userData.instanceOutfitGeometry) {
+    const headBone = mesh.skeleton.bones.findIndex(bone => normalizedBoneName(bone.name) === "head");
+    if (headBone >= 0) {
+      const refined = refineRigidHeadGeometry(geometry, vertex => {
+        let head = 0, other = 0;
+        for (let slot = 0; slot < 4; slot++) {
+          const w = Math.max(0, skinWeightAt(skinWeight, vertex, slot));
+          if (skinIndexAt(skinIndex, vertex, slot) === headBone) head += w;
+          else other += w;
+        }
+        return head >= .99999 && other <= 1e-6;
+      });
+      if (refined) {
+        mesh.geometry = geometry = refined;
+        mesh.userData.instanceOutfitGeometry = true;
+        mesh.userData.headRefinement = refined.userData.headRefinement;
+        position = geometry.getAttribute("position");
+        skinIndex = geometry.getAttribute("skinIndex");
+        skinWeight = geometry.getAttribute("skinWeight");
+      }
+    }
+  }
 
   const palette = outfitPalette(definition);
   const colors = new Float32Array(position.count * 3);

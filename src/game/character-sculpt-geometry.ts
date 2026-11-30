@@ -76,3 +76,22 @@ export function sculptedHairCap(radius:number, style:"SWEPT"|"PARTED"):THREE.Buf
   geometry.computeBoundingBox();
   return geometry;
 }
+
+
+/** One continuous ponytail in canonical head-anchor units. The upper ring
+ * starts inside the fitted rear scalp; the centerline sweeps backward
+ * and then falls, with a taper rather than overlapping disconnected locks.
+ * Ascending ring order keeps the closed loft's outward winding. */
+export function sculptedPonytail():THREE.BufferGeometry {
+  return loft([
+    {y:-.112,width:.003,depth:.003,x:-.009,z:-.176},
+    {y:-.092,width:.012,depth:.011,x:-.006,z:-.172},
+    {y:-.063,width:.020,depth:.018,x:-.002,z:-.159},
+    {y:-.033,width:.026,depth:.024,x:.003,z:-.142},
+    {y:.001,width:.031,depth:.028,x:.005,z:-.119},
+    {y:.033,width:.034,depth:.029,x:.004,z:-.092},
+    {y:.062,width:.031,depth:.026,x:.003,z:-.067},
+    {y:.083,width:.023,depth:.021,x:.002,z:-.051},
+    {y:.094,width:.014,depth:.016,x:.001,z:-.043},
+  ],HAIR);
+}

@@ -211,15 +211,6 @@ function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: Fi
       layer: "HAIR",
     },
     {
-      name: "ubc-sera-v2-ponytail-tip",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.020, 0.105, 0.018, 0.004).rotateZ(Math.PI),
-      material: hair,
-      offset: [-0.006, -0.070, -0.146],
-      rotation: [0.86, 0.08, -0.08],
-      layer: "HAIR",
-    },
-    {
       name: "ubc-sera-v2-left-toe-cap",
       boneNames: ["foot_l"],
       geometry: new THREE.BoxGeometry(0.064, 0.019, 0.056),

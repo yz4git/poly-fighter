@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { seraReferenceRegion, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
+import { seraReferenceRegion, seraReferenceChestZ, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
 import { fighterVisualIdentity } from "./character-visual-identity";
 import { garmentCoordinate, garmentMask, tailoredGarmentPosition, installTailoredGarmentMaterial, type GarmentBounds } from "./character-tailored-outfit";
 import { refineRigidHeadGeometry } from "./character-head-topology";
@@ -439,6 +439,20 @@ function applyWeightedOutfitColors(
         if(isReferenceSera)material.flatShading=true;
       }
     }
+  }
+  if(isReferenceSera){
+    const p=mesh.geometry.getAttribute("position");
+    let corrected=0;
+    for(let i=0;i<p.count;i++){
+      const z=p.getZ(i),next=seraReferenceChestZ(p.getX(i),p.getY(i),z,torsoWeights[i]);
+      if(Math.abs(next-z)>1e-7){p.setZ(i,next);corrected++;}
+    }
+    if(corrected){
+      p.needsUpdate=true;
+      mesh.geometry.computeBoundingBox();
+      mesh.geometry.computeBoundingSphere();
+    }
+    mesh.userData.seraReferenceChestVertices=corrected;
   }
   // The geometry is now private to this fighter. Adjust only dominant Head
   // vertices on the side of the lower face, without touching the skeleton.

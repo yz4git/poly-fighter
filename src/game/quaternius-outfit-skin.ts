@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { seraReferenceRegion, attachSeraReferenceGarment, SERA_REFERENCE_VERSION } from "./sera-turnaround-reference";
 import { fighterVisualIdentity } from "./character-visual-identity";
 import { garmentCoordinate, garmentMask, tailoredGarmentPosition, installTailoredGarmentMaterial, type GarmentBounds } from "./character-tailored-outfit";
 import { refineRigidHeadGeometry } from "./character-head-topology";
@@ -269,6 +270,8 @@ function applyWeightedOutfitColors(
   }
 
   const palette = outfitPalette(definition);
+  const isReferenceSera=fighterVisualIdentity(definition).id==="SERA";
+  const referenceBlue=new THREE.Color(0x193cb7),referenceDark=new THREE.Color(0x202127);
   const colors = new Float32Array(position.count * 3);
   const headWeights = new Float32Array(position.count);
   const torsoWeights = new Float32Array(position.count);
@@ -337,11 +340,18 @@ function applyWeightedOutfitColors(
     blended.setRGB(0, 0, 0);
     let totalWeight = 0;
     let skinWeightTotal = 0;
+    let armWeight=0,thighWeight=0,pelvisWeight=0;
     for (let slot = 0; slot < 4; slot += 1) {
       const weight = Math.max(0, skinWeightAt(skinWeight, vertex, slot));
       if (weight <= 1e-5) continue;
       const boneIndex = skinIndexAt(skinIndex, vertex, slot);
       const boneName = mesh.skeleton.bones[boneIndex]?.name ?? "root";
+      if(isReferenceSera){
+        const name=normalizedBoneName(boneName);
+        if(/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/.test(name))armWeight+=weight;
+        if(name.startsWith("thigh"))thighWeight+=weight;
+        if(name==="pelvis")pelvisWeight+=weight;
+      }
       const tone = quaterniusOutfitToneForBoneName(boneName, definition.archetype);
       const toneColor = colorForTone(palette, tone);
       blended.r += toneColor.r * weight;
@@ -377,6 +387,12 @@ function applyWeightedOutfitColors(
       blended.lerp(garment, mix.coverage);
     }
 
+    if(isReferenceSera&&hairMix===0){
+      const region=seraReferenceRegion(position.getX(vertex),position.getY(vertex),position.getZ(vertex),
+        headWeights[vertex],armWeight,thighWeight,torsoWeights[vertex]+pelvisWeight);
+      blended.lerp(referenceDark,region.dark).lerp(referenceBlue,region.blue).lerp(palette.skin,region.skin);
+      skinWeightTotal=Math.max(skinWeightTotal,region.skin);
+    }
     if (tailored) {
       rest.fromBufferAttribute(position,vertex);
       garmentCoordinate(rest,garmentBounds,coord);
@@ -417,6 +433,8 @@ function applyWeightedOutfitColors(
     for (const material of materials) {
       if (material instanceof THREE.MeshStandardMaterial && !shouldKeepAuthoredMaterial(mesh,material)) {
         installTailoredGarmentMaterial(material,definition.archetype,fighterVisualIdentity(definition));
+        // The reference calls for readable faceted planes rather than a glossy doll.
+        if(isReferenceSera)material.flatShading=true;
       }
     }
   }
@@ -464,6 +482,7 @@ function installOnPolishedHost(visual: FighterVisual, definition: FighterDefinit
   if (!host.userData.characterGraphicsPolish) return false;
   if (host.userData.quaterniusOutfitSkin === QUATERNIUS_OUTFIT_SKIN_ID) return true;
 
+  const referenceBodies:THREE.SkinnedMesh[]=[];
   let bodyMeshes = 0;
   let outfitMaterials = 0;
   let recoloredVertices = 0;
@@ -472,10 +491,11 @@ function installOnPolishedHost(visual: FighterVisual, definition: FighterDefinit
   let clothingVertices = 0;
   host.traverse((object) => {
     const mesh = object as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
+    if (!mesh.isSkinnedMesh || mesh.userData.seraReferenceLayer) return;
     const result = applyWeightedOutfitColors(mesh, definition);
     if (!result) return;
     bodyMeshes += 1;
+    if(fighterVisualIdentity(definition).id==="SERA"&&result.vertices>3000)referenceBodies.push(mesh);
     outfitMaterials += result.outfitMaterials;
     recoloredVertices += result.vertices;
     skinVertices += result.skinVertices;
@@ -484,6 +504,9 @@ function installOnPolishedHost(visual: FighterVisual, definition: FighterDefinit
   });
 
   if (bodyMeshes === 0 || outfitMaterials === 0 || recoloredVertices === 0) return false;
+  for(const body of referenceBodies){
+    if(attachSeraReferenceGarment(body))visual.root.userData.seraReferenceVersion=SERA_REFERENCE_VERSION;
+  }
   host.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   visual.root.userData.quaterniusOutfitSkin = QUATERNIUS_OUTFIT_SKIN_ID;
   visual.root.userData.quaterniusOutfitSkinBodyMeshes = bodyMeshes;

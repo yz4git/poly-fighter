@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { sculptedPonytail, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
+import { sculptedReferencePonytail, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
 import { createIdentityHair, fighterVisualIdentity } from "./character-visual-identity";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
@@ -266,6 +266,18 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
   const clothPrimary = clothMaterial(new THREE.Color(definition.colors.primary), 0.55);
   const clothDark = clothMaterial(new THREE.Color(definition.colors.secondary).lerp(new THREE.Color(0x1c2430), 0.20), 0.68);
   const identity=fighterVisualIdentity(definition);
+  if(identity.id==="SERA"){
+    // The new skinned reference layer owns the collar/apron/arm guards.
+    // Retain only the head-attached pieces; no duplicate rigid boots or gloves.
+    const tie=heroMaterial(0x193cb7,.02,.58);
+    for(const m of [primary,accent,clothLight,clothPrimary,clothDark])m.dispose();
+    const specs:FollowerSpec[]=[
+      {name:"ubc-sera-identity-hair",boneNames:["Head","head"],geometry:createIdentityHair("SERA"),material:hair,offset:[0,0,0]},
+      {name:"ubc-sera-reference-ponytail",boneNames:["Head","head"],geometry:sculptedReferencePonytail(),material:hair,offset:[0,0,0]},
+      {name:"ubc-sera-reference-hair-tie",boneNames:["Head","head"],geometry:new THREE.TorusGeometry(.013,.0035,4,10).rotateX(Math.PI/2),material:tie,offset:[0,.105,-.041]},
+    ];
+    return specs.map(spec=>addBoneFollower(visual,host,spec)).filter((value):value is THREE.Mesh=>Boolean(value));
+  }
   const specs: FollowerSpec[] = [
     {
       name: "ubc-"+identity.id.toLowerCase()+"-identity-hair",
@@ -274,13 +286,6 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
       material: hair,
       offset: [0, 0, 0],
     },
-    ...(identity.id === "SERA" ? [{
-      name: "ubc-sera-ponytail-continuous",
-      boneNames: ["Head", "head"],
-      geometry: sculptedPonytail(),
-      material: hair,
-      offset: [0, 0, 0] as const,
-    }] : []),
     {
       name: "ubc-sera-left-fist",
       boneNames: ["hand_l"],

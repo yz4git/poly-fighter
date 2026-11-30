@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { sculptedHairLock, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
+import { sculptedHairLock, sculptedPonytail, sculptedPanel as panelGeometry } from "./character-sculpt-geometry";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -290,20 +290,11 @@ function buildSeraKit(visual: FighterVisual, host: THREE.Object3D, definition: F
       rotation: [-0.13, 0.02, -0.10],
     },
     {
-      name: "ubc-sera-ponytail-upper",
+      name: "ubc-sera-ponytail-continuous",
       boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.030, 0.120, 0.026, 0.004).rotateZ(Math.PI),
+      geometry: sculptedPonytail(),
       material: hair,
-      offset: [0.003, 0.044, -0.086],
-      rotation: [0.62, 0.02, 0.02],
-    },
-    {
-      name: "ubc-sera-ponytail-lower",
-      boneNames: ["Head", "head"],
-      geometry: sculptedHairLock(0.025, 0.130, 0.022, -0.003).rotateZ(Math.PI),
-      material: hair,
-      offset: [0.006, -0.012, -0.124],
-      rotation: [0.76, -0.04, -0.04],
+      offset: [0, 0, 0],
     },
     {
       name: "ubc-sera-left-fist",

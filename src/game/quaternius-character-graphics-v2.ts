@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { fighterVisualIdentity } from "./character-visual-identity";
 import type { FighterDefinition } from "./types";
 import type { FighterVisual } from "./visual";
 
@@ -167,6 +168,8 @@ function buildKairoV2(visual: FighterVisual, host: THREE.Object3D, definition: F
 }
 
 function buildSeraV2(visual: FighterVisual, host: THREE.Object3D, definition: FighterDefinition): THREE.Mesh[] {
+  // SERA now uses the fitted skinned reference outfit, not floating toe boxes.
+  if (fighterVisualIdentity(definition).id === "SERA") return [];
   const primary = heroMaterial(definition.colors.primary, 0.15, 0.36);
   const accent = heroMaterial(definition.colors.accent, 0.20, 0.32, 0.28);
 

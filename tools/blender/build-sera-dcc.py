@@ -18,7 +18,7 @@ from sera_dcc_optimize import simplify_source, face_normals
 from sera_dcc_eye_pigment import paint_eyes
 from sera_dcc_face_topology import retopologize_face, author_brows
 from sera_dcc_hair_topology import make_fringe, head_surface
-from sera_dcc_reference_fit import waist_x, apron_z, describe as describe_reference_fit
+from sera_dcc_reference_fit import waist_x, apron_z, describe as describe_reference_fit, fit_audit_stance
 
 def neutral_pose(armature):
     # Source GLB has left limbs on positive X. Old audit IK used the
@@ -383,11 +383,27 @@ def main():
         if light:
             light.location=loc;light.data.energy=energy;point_at(light,(0,0,.95))
     neutral_pose(armature)
+    report['referenceAuditStance']=fit_audit_stance(armature,root,assets)
+    with open(os.path.join(out,'sera-dcc-report.json'),'w') as f:json.dump(report,f,indent=2)
     scene=bpy.context.scene
     scene.render.resolution_x=720;scene.render.resolution_y=1024
     cam.data.type='ORTHO';cam.data.ortho_scale=2.03
     for name,loc in [('front',(0,-4,.88)),('three-quarter',(2.83,-2.83,.88)),('side',(4,0,.88)),('back',(0,4,.88))]:
         cam.location=loc;point_at(cam,(0,0,.88));scene.render.filepath=os.path.join(out,'sera-dcc-'+name+'.png');bpy.ops.render.render(write_still=True)
+        ground=bpy.data.objects.get('Ground')
+        old_hide=ground.hide_render if ground else False
+        old_transparent=scene.render.film_transparent
+        old_mode=scene.render.image_settings.color_mode
+        try:
+            if ground:ground.hide_render=True
+            scene.render.film_transparent=True
+            scene.render.image_settings.color_mode='RGBA'
+            scene.render.filepath=os.path.join(out,'sera-dcc-metric-'+name+'.png')
+            bpy.ops.render.render(write_still=True)
+        finally:
+            if ground:ground.hide_render=old_hide
+            scene.render.film_transparent=old_transparent
+            scene.render.image_settings.color_mode=old_mode
     cam.data.ortho_scale=.48
     for name,loc in [('face',(0,-4,1.56)),('face-side',(4,0,1.56))]:
         cam.location=loc;point_at(cam,(0,0,1.56));scene.render.filepath=os.path.join(out,'sera-dcc-'+name+'.png');bpy.ops.render.render(write_still=True)

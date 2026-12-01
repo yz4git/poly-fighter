@@ -18,7 +18,7 @@ from sera_dcc_optimize import simplify_source, face_normals
 from sera_dcc_eye_pigment import paint_eyes
 from sera_dcc_face_topology import retopologize_face, author_brows
 from sera_dcc_hair_topology import make_fringe, head_surface
-from sera_dcc_reference_fit import waist_x, apron_z, describe as describe_reference_fit, fit_audit_stance, fit_audit_arms, fit_apron_clearance
+from sera_dcc_reference_fit import waist_x, apron_z, describe as describe_reference_fit, fit_audit_stance, fit_audit_arms, fit_apron_clearance, render_head_labels
 
 def neutral_pose(armature):
     # Source GLB has left limbs on positive X. Old audit IK used the
@@ -403,6 +403,7 @@ def main():
             scene.render.image_settings.color_mode='RGBA'
             scene.render.filepath=os.path.join(out,'sera-dcc-metric-'+name+'.png')
             bpy.ops.render.render(write_still=True)
+            render_head_labels(scene,assets,os.path.join(out,'sera-dcc-head-labels-'+name+'.png'))
         finally:
             if ground:ground.hide_render=old_hide
             scene.render.film_transparent=old_transparent

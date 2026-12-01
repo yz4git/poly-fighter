@@ -5,6 +5,7 @@ on:
       - 'tools/blender/build-sera-dcc.py'
       - 'tools/blender/sera_dcc_*.py'
       - 'tools/blender/sera_dcc_reference_measurements.json'
+      - 'tools/blender/sera_dcc_reference_contours.json'
       - 'scripts/measure-sera-dcc-reference.py'
       - 'scripts/prepare-sera-reference-objective.py'
       - 'docs/SERA_DCC_PRODUCTION.md'
@@ -92,6 +93,18 @@ jobs:
       - name: Measure reference fit in four views
         run: |
           python3 scripts/measure-sera-dcc-reference.py --reference public/reference/female-turnaround.jpeg --output-dir artifacts/sera-dcc
+      - name: Enforce 90 percent reference quality gate
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('artifacts/sera-dcc/sera-dcc-reference-metrics.json').read_text())
+          q=r['qualityGate']
+          assert q['threshold']==0.90 and q['requiredRegionCount']==11
+          print('REFERENCE_GATE',json.dumps(q))
+          if not q['passed']:
+              raise SystemExit('Reference fit below 90% in one or more required regions; retain candidate artifacts for iteration, do not release')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

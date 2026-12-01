@@ -79,3 +79,69 @@ def fit_audit_stance(armature,root,assets):
     after=abs((armature.matrix_world@armature.pose.bones['foot_l'].head).x-(armature.matrix_world@armature.pose.bones['foot_r'].head).x)
     return {'poseOnly':True,'targetAnkleSeparationMeters':target,'beforeMeters':before,'afterMeters':after,
             'afterOverHeight':after/(top-floor),'floorMeters':floor}
+
+
+def fit_audit_arms(armature,assets):
+    """Match visible reference wrist span, while keeping the rest rig unchanged.
+    Front reference wrist centers: x=69,314; height=758 pixels.
+    """
+    import bpy
+    from mathutils import Matrix
+    deps=bpy.context.evaluated_depsgraph_get()
+    from mathutils import Vector
+    pts=[o.evaluated_get(deps).matrix_world@Vector(c)
+         for o in assets for c in o.evaluated_get(deps).bound_box]
+    height=max(p.z for p in pts)-min(p.z for p in pts)
+    target=(314-69)/758*height
+    def span():
+        return abs((armature.matrix_world@armature.pose.bones['hand_l'].head).x-
+                   (armature.matrix_world@armature.pose.bones['hand_r'].head).x)
+    before=span()
+    center=sum((armature.matrix_world@armature.pose.bones['hand_'+side].head).x for side in ('l','r'))/2
+    inv=armature.matrix_world.to_3x3().inverted()
+    for side,sign in [('l',1),('r',-1)]:
+        upper=armature.pose.bones['upperarm_'+side]
+        hand=armature.pose.bones['hand_'+side]
+        pivot=upper.head.copy()
+        world_pivot=armature.matrix_world@pivot
+        delta=armature.matrix_world.to_3x3()@(hand.head-pivot)
+        dx=clamp(center+sign*target/2-world_pivot.x,-delta.length*.65,delta.length*.65)
+        desired=Vector((dx,delta.y,-math.sqrt(max(1e-8,delta.length_squared-dx*dx-delta.y*delta.y))))
+        rotation=(hand.head-pivot).normalized().rotation_difference((inv@desired).normalized())
+        upper.matrix=Matrix.Translation(pivot)@rotation.to_matrix().to_4x4()@Matrix.Translation(-pivot)@upper.matrix
+        bpy.context.view_layer.update()
+    return {'poseOnly':True,'targetWristSpanMeters':target,'beforeMeters':before,
+            'afterMeters':span(),'afterOverHeight':span()/height}
+
+def fit_apron_clearance(body_parts,assets):
+    """Conform apron vertices to the actual cut native body, after waist and
+    belt height corrections. Keep original skin weights and outward fold."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    points=[];tris=[]
+    for body in body_parts:
+        start=len(points)
+        points.extend(body.matrix_world@v.co for v in body.data.vertices)
+        body.data.calc_loop_triangles()
+        tris.extend(tuple(start+i for i in t.vertices) for t in body.data.loop_triangles)
+    bvh=BVHTree.FromPolygons(points,tris,all_triangles=True)
+    stats={}
+    for obj in assets:
+        if not obj.name.startswith('SERA_Apron_'):continue
+        rear='Back' in obj.name
+        sign=1 if rear else -1
+        inv=obj.matrix_world.inverted()
+        changed=0;max_shift=0.
+        for v in obj.data.vertices:
+            p=obj.matrix_world@v.co
+            hit=bvh.ray_cast(Vector((p.x,.45*sign,p.z)),Vector((0,-sign,0)),.90)[0]
+            if hit is None:continue
+            clearance=.014 if rear else .010
+            shift=max(0.,sign*(hit.y-p.y)+clearance)
+            if shift>0:
+                p.y+=sign*shift
+                v.co=inv@p
+                changed+=1;max_shift=max(max_shift,shift)
+        obj.data.update()
+        stats[obj.name]={'changedVertices':changed,'maximumShiftNative':max_shift}
+    return stats

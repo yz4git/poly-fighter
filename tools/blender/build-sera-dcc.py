@@ -18,7 +18,7 @@ from sera_dcc_optimize import simplify_source, face_normals
 from sera_dcc_eye_pigment import paint_eyes
 from sera_dcc_face_topology import retopologize_face, author_brows
 from sera_dcc_hair_topology import make_fringe, head_surface
-from sera_dcc_reference_fit import waist_x, apron_z, describe as describe_reference_fit, fit_audit_stance
+from sera_dcc_reference_fit import waist_x, apron_z, describe as describe_reference_fit, fit_audit_stance, fit_audit_arms, fit_apron_clearance
 
 def neutral_pose(armature):
     # Source GLB has left limbs on positive X. Old audit IK used the
@@ -301,7 +301,7 @@ def report_asset(objects,armature):
         unweighted=sum(sum(g.weight for g in p.groups)<.999 or sum(g.weight for g in p.groups)>1.001 for p in obj.data.vertices)
         out.append(dict(name=obj.name,vertices=len(obj.data.vertices),triangles=len(obj.data.loop_triangles),boundaryEdges=boundaries,
             nonmanifoldEdges=nonmanifold,degenerateFaces=degenerate,invalidVertices=invalid,invalidWeights=unweighted,uvLayers=len(obj.data.uv_layers)))
-    return {'candidate':'SERA_DCC_V7_MEASURED_FIT','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
+    return {'candidate':'SERA_DCC_V8_REFERENCE_GATE','approval':'candidate_not_reviewed','source':'Quaternius UBC Superhero Female','sourceLicense':'CC0-1.0',
         'reference':'public/reference/female-turnaround.jpeg','heightTargetMeters':1.68,'triangleTarget':11500,
         'vertices':sum(a['vertices'] for a in out),'triangles':sum(a['triangles'] for a in out),'bones':len(armature.data.bones),'objects':out}
 
@@ -346,6 +346,7 @@ def main():
         # Keep original body triangle winding through the cut; only new
         # accessory meshes require normal recalculation.
         if obj not in face and obj not in body_parts:recalc(obj)
+    apron_clearance=fit_apron_clearance(body_parts,assets)
     # Apply one shared normalization root; preserve the native armature bind.
     pts=[o.matrix_world@v.co for o in body_parts for v in o.data.vertices]
     floor=min(p.z for p in pts);crown=max(p.z for p in pts)
@@ -362,6 +363,7 @@ def main():
     report['fringeTopology']=fringe_topology
     report['browTopology']=brow_topology
     report['referenceFit']=describe_reference_fit()
+    report['apronClearance']=apron_clearance
     report['triangleBudgetMet']=report['triangles']<=report['triangleTarget']
     with open(os.path.join(out,'sera-dcc-report.json'),'w') as f:json.dump(report,f,indent=2)
     if any(a['invalidVertices'] or a['invalidWeights'] or a['nonmanifoldEdges'] or a['degenerateFaces'] for a in report['objects']):
@@ -384,6 +386,7 @@ def main():
             light.location=loc;light.data.energy=energy;point_at(light,(0,0,.95))
     neutral_pose(armature)
     report['referenceAuditStance']=fit_audit_stance(armature,root,assets)
+    report['referenceAuditArms']=fit_audit_arms(armature,assets)
     with open(os.path.join(out,'sera-dcc-report.json'),'w') as f:json.dump(report,f,indent=2)
     scene=bpy.context.scene
     scene.render.resolution_x=720;scene.render.resolution_y=1024

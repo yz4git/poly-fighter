@@ -8,7 +8,7 @@ import importlib.util
 import json
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 VIEWS=('front','three-quarter','side','back')
 def masks(a):
@@ -65,6 +65,9 @@ def main():
     if sha!=spec['referenceGitBlob']:raise ValueError('Reference image has changed; annotation must be renewed')
     ref=Image.open(a.reference).convert('RGB')
     if list(ref.size)!=spec['referenceImageSize']:raise ValueError('Reference size changed')
+    contours=json.loads((repo/'tools/blender/sera_dcc_reference_contours.json').read_text())
+    assert contours['referenceGitBlob']==sha
+    assert contours['threshold']==.90
     target=front_metrics(ref,spec['referenceFront'])
     for k,v in target.items():
         if abs(v-spec['referenceMetrics'][k])>1e-8:raise ValueError('Stored reference measurement mismatch: '+k)
@@ -78,6 +81,7 @@ def main():
     module=importlib.util.spec_from_file_location('reference_segment',repo/'scripts/prepare-sera-reference-objective.py')
     seg=importlib.util.module_from_spec(module);module.loader.exec_module(seg)
     reports={}
+    strict={}
     measured=None
     for view in VIEWS:
         rgba=Image.open(a.output_dir/f'sera-dcc-metric-{view}.png').convert('RGBA')
@@ -101,6 +105,32 @@ def main():
         Image.fromarray(overlay).save(a.output_dir/f'sera-dcc-overlap-{view}.png')
         reports[view]={'silhouetteIoUDiagnostic':iou(rmask,gmask),'skinColorIoU':iou(rs,gs),
                        'blueColorIoU':iou(rb,gb),'candidateAnchor':anchor}
+        # Independent, frozen manually annotated masks. Keep original
+        # segmentation IoU above, so historical numbers remain comparable.
+        labels=np.asarray(Image.open(a.output_dir/f'sera-dcc-head-labels-{view}.png').convert('RGBA'))
+        assert labels.shape[:2]==fg.shape
+        semantic={'silhouette':fg,
+                  'face':(labels[...,0]>200)&(labels[...,1]<55)&(labels[...,3]>127),
+                  'hair':(labels[...,1]>200)&(labels[...,0]<55)&(labels[...,3]>127)}
+        strict[view]={}
+        ref_preview=np.asarray(crop).copy()
+        for region,poly in contours['views'][view].items():
+            if region not in semantic:continue
+            mask=Image.new('L',crop.size,0)
+            ImageDraw.Draw(mask).polygon([(x-ref_anchor['crop'][0],y-ref_anchor['crop'][1]) for x,y in poly],fill=255)
+            source_mask=np.asarray(mask)>127
+            expected=normalize(source_mask,crop_anchor)
+            actual=normalize(semantic[region],anchor)
+            score=iou(expected,actual)
+            strict[view][region]={'IoU':score,'passed':score is not None and score>=contours['threshold']}
+            canvas=np.zeros((850,800,3),dtype=np.uint8)+24
+            canvas[expected&~actual]=(50,210,230)
+            canvas[actual&~expected]=(220,65,190)
+            canvas[expected&actual]=(230,210,70)
+            Image.fromarray(canvas).save(a.output_dir/f'sera-dcc-gate-{view}-{region}.png')
+            if region=='silhouette':
+                ref_preview[source_mask]=(ref_preview[source_mask]*.7+np.array([50,210,230])*.3).astype(np.uint8)
+        Image.fromarray(ref_preview).save(a.output_dir/f'sera-dcc-annotated-{view}.png')
         if view=='front':measured=front_metrics(rgba,anchor,fg)
     metrics={}
     for k,value in measured.items():
@@ -109,9 +139,13 @@ def main():
         metrics[k]={'target':ref_value,'v6':baseline,'candidate':value,'absoluteError':err,
                     'baselineAbsoluteError':prior,'improved':err<prior,
                     'withinTolerance':err<=spec['tolerance'][k]}
+    required=[(view,region) for view in VIEWS for region in ('silhouette','hair')]+[(view,'face') for view in VIEWS if view!='back']
+    assert all(region in strict[view] for view,region in required), 'Missing region gate'
+    gate_pass=all(strict[view][region]['passed'] for view,region in required) and all(v['withinTolerance'] for v in metrics.values())
     report={'referenceBlob':sha,'method':'uniform height registration; diagnostic image segmentation',
             'frontMetrics':metrics,'views':reports,
             'allFrontMetricsWithinTolerance':all(v['withinTolerance'] for v in metrics.values()),
+            'qualityGate':{'threshold':.90,'passed':gate_pass,'method':contours['method'],'views':strict,'requiredRegionCount':len(required),'minimumIoU':min(strict[v][r]['IoU'] or 0 for v,r in required)},
             'limitations':spec['limitations']}
     (a.output_dir/'sera-dcc-reference-metrics.json').write_text(json.dumps(report,indent=2)+'\n')
     print('SERA_REFERENCE_METRICS',json.dumps(report))

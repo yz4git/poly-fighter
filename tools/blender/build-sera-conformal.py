@@ -274,6 +274,14 @@ def export_runtime_mesh(output):
     bpy.context.view_layer.objects.active = copies[0]
 
     path = os.path.join(output, 'sera-blender-runtime.glb')
+    properties=bpy.ops.export_scene.gltf.get_rna_type().properties
+    color_options={}
+    if 'export_colors' in properties:
+        color_options['export_colors']=False
+    elif 'export_vertex_color' in properties:
+        prop=properties['export_vertex_color']
+        if prop.type=='ENUM' and 'NONE' in [item.identifier for item in prop.enum_items]:
+            color_options['export_vertex_color']='NONE'
     bpy.ops.export_scene.gltf(
         filepath=path,
         export_format='GLB',
@@ -286,8 +294,8 @@ def export_runtime_mesh(output):
         export_skins=False,
         export_normals=False,
         export_texcoords=False,
-        export_colors=False,
         export_extras=True,
+        **color_options,
     )
     if not os.path.exists(path) or os.path.getsize(path) <= 0:
         raise RuntimeError('SERA runtime GLB export failed')

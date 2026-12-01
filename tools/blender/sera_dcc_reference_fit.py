@@ -145,3 +145,49 @@ def fit_apron_clearance(body_parts,assets):
         obj.data.update()
         stats[obj.name]={'changedVertices':changed,'maximumShiftNative':max_shift}
     return stats
+
+
+def render_head_labels(scene,assets,output):
+    """Render visible face and hair IDs with real geometry/depth, not RGB
+    lighting thresholds. Call with the same camera and alpha as metric view."""
+    import bpy
+    mats={}
+    for key,color in [('other',(0,0,0,1)),('face',(1,0,0,1)),('hair',(0,1,0,1))]:
+        m=bpy.data.materials.new('SERA_Metric_'+key);m.use_nodes=True
+        nodes=m.node_tree.nodes;nodes.clear()
+        emission=nodes.new('ShaderNodeEmission');emission.inputs['Color'].default_value=color
+        out=nodes.new('ShaderNodeOutputMaterial');m.node_tree.links.new(emission.outputs[0],out.inputs['Surface'])
+        mats[key]=m
+    stored=[]
+    old_exp=scene.view_settings.exposure
+    old_view=scene.view_settings.view_transform
+    old_look=scene.view_settings.look
+    try:
+        scene.view_settings.view_transform='Standard'
+        scene.view_settings.look='None'
+        scene.view_settings.exposure=0
+        for obj in assets:
+            mesh=obj.data
+            original=list(mesh.materials);slots=[p.material_index for p in mesh.polygons]
+            stored.append((mesh,original,slots))
+            mesh.materials.clear()
+            for key in ('other','face','hair'):mesh.materials.append(mats[key])
+            name=obj.name.lower()
+            hair=any(t in name for t in ('scalp','fringe','ponytail','hairtie'))
+            face='eyes' in name or 'brow' in name
+            for p in mesh.polygons:
+                # Body objects authored in native coordinates, before root
+                # normalization. Exclude the neck and exposed torso.
+                head_skin='skin_retopo' in name and sum(mesh.vertices[i].co.z for i in p.vertices)/len(p.vertices)>1.553
+                p.material_index=2 if hair else 1 if face or head_skin else 0
+        scene.render.filepath=output
+        bpy.ops.render.render(write_still=True)
+    finally:
+        for mesh,original,slots in stored:
+            mesh.materials.clear()
+            for m in original:mesh.materials.append(m)
+            for p,slot in zip(mesh.polygons,slots):p.material_index=slot
+        scene.view_settings.view_transform=old_view
+        scene.view_settings.look=old_look
+        scene.view_settings.exposure=old_exp
+        for m in mats.values():bpy.data.materials.remove(m)
